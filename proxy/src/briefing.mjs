@@ -1,0 +1,187 @@
+import { signedPct, signedUsd, usd } from './format.mjs'
+import { SOL_MINT, STABLE_MINTS } from './tokens.mjs'
+
+/** Below this much pooled liquidity a quoted price is not something you could actually sell at. */
+export const MIN_LIQUIDITY_USD = 1_000
+/** Mints priced per briefing: five calls on a paid plan (100 per call), three on Demo (30 per call). */
+const MAX_MINTS = { demo: 90, pro: 500 }
+const MAX_METADATA = 60
+const INSIGHT_MAX_AGE_MS = 72 * 60 * 60_000
+
+/**
+ * Pure: turns chain balances and Coingecko market data into the morning briefing.
+ * Every sentence is built from the numbers in the same object, never by a language model.
+ */
+export function buildBriefing({ wallet, holdings, prices, metadata, pnl = null, insights = [], now = new Date(), truncated = false }) {
+  const rows = []
+  const illiquid = []
+  let unpricedCount = 0
+
+  const pnlByMint = new Map((pnl?.token_stats ?? []).map((stat) => [stat.address, stat]))
+
+  for (const holding of holdings) {
+    const market = prices.get(holding.mint)
+    const meta = metadata.get(holding.mint) ?? {}
+    if (!market) {
+      unpricedCount++
+      continue
+    }
+    const valueUsd = holding.amount * market.priceUsd
+    if (valueUsd < 0.01) continue
+    const change24hPct = market.change24hPct ?? 0
+    const previousValueUsd = valueUsd / (1 + change24hPct / 100)
+    const stat = pnlByMint.get(holding.mint)
+    const row = {
+      amount: holding.amount,
+      avgBuyPriceUsd: num(stat?.average_buy_price_usd),
+      change24hPct,
+      change24hUsd: valueUsd - previousValueUsd,
+      coingeckoCoinId: meta.coingeckoCoinId ?? null,
+      decimals: holding.decimals,
+      imageUrl: meta.imageUrl ?? null,
+      isStable: STABLE_MINTS.has(holding.mint),
+      liquidityUsd: market.liquidityUsd,
+      mint: holding.mint,
+      name: holding.mint === SOL_MINT ? 'Solana' : (meta.name ?? 'Unknown token'),
+      native: holding.native,
+      priceUsd: market.priceUsd,
+      symbol: holding.mint === SOL_MINT ? 'SOL' : (meta.symbol ?? holding.mint.slice(0, 4)),
+      unrealizedPnlUsd: num(stat?.unrealized_pnl_usd),
+      valueUsd,
+    }
+    const liquid = holding.mint === SOL_MINT || (market.liquidityUsd ?? 0) >= MIN_LIQUIDITY_USD
+    if (liquid) rows.push(row)
+    else illiquid.push(row)
+  }
+
+  rows.sort((a, b) => b.valueUsd - a.valueUsd)
+  const totalUsd = sum(rows, (row) => row.valueUsd)
+  const change24hUsd = sum(rows, (row) => row.change24hUsd)
+  const previousTotal = totalUsd - change24hUsd
+  const change24hPct = previousTotal > 0 ? (change24hUsd / previousTotal) * 100 : 0
+  for (const row of rows) row.sharePct = totalUsd > 0 ? (row.valueUsd / totalUsd) * 100 : 0
+
+  const movers = rows
+    .filter((row) => !row.isStable && Math.abs(row.change24hUsd) >= 0.01)
+    .sort((a, b) => Math.abs(b.change24hUsd) - Math.abs(a.change24hUsd))
+    .slice(0, 3)
+  const idleStableUsd = sum(rows.filter((row) => row.isStable), (row) => row.valueUsd)
+  const top = rows.find((row) => !row.isStable)
+  const concentration = top && top.sharePct >= 50 && rows.length > 1 ? { sharePct: top.sharePct, symbol: top.symbol } : null
+  const illiquidUsd = sum(illiquid, (row) => row.valueUsd)
+  const pnlSummary = pnl
+    ? { realizedUsd: num(pnl.total_realized_pnl_usd), unrealizedUsd: num(pnl.total_unrealized_pnl_usd) }
+    : null
+
+  const lines = []
+  let headline
+  if (totalUsd < 0.01) {
+    headline = 'Your wallet is empty. Add SOL or USDC to get started.'
+  } else if (Math.abs(change24hPct) < 0.05) {
+    headline = `Your wallet is worth ${usd(totalUsd)}, about the same as yesterday.`
+  } else {
+    const direction = change24hUsd >= 0 ? 'up' : 'down'
+    headline = `Your wallet is worth ${usd(totalUsd)}, ${direction} ${usd(change24hUsd)} (${signedPct(change24hPct)}) in 24 hours.`
+  }
+  if (movers[0]) {
+    lines.push(`${movers[0].symbol} moved it most: ${signedUsd(movers[0].change24hUsd)} (${signedPct(movers[0].change24hPct)}).`)
+  }
+  if (concentration) lines.push(`${concentration.symbol} is ${concentration.sharePct.toFixed(0)}% of your wallet.`)
+  if (idleStableUsd >= 1) lines.push(`${usd(idleStableUsd)} in stablecoins is not invested.`)
+  if (pnlSummary?.unrealizedUsd !== null && pnlSummary?.unrealizedUsd !== undefined && Math.abs(pnlSummary.unrealizedUsd) >= 1) {
+    const direction = pnlSummary.unrealizedUsd >= 0 ? 'up' : 'down'
+    lines.push(`Your open positions are ${direction} ${usd(pnlSummary.unrealizedUsd)} against what you paid.`)
+  }
+  if (illiquidUsd >= 1) {
+    const count = illiquid.length
+    lines.push(`${usd(illiquidUsd)} more sits in ${count} token${count === 1 ? '' : 's'} with almost no liquidity. It is not counted above.`)
+  }
+
+  const cutoff = now.getTime() - INSIGHT_MAX_AGE_MS
+  const freshInsights = insights.filter((insight) => Date.parse(insight.postedAt) >= cutoff).slice(0, 3)
+
+  return {
+    asOf: now.toISOString(),
+    attribution: 'Data provided by CoinGecko',
+    change24hPct,
+    change24hUsd,
+    concentration,
+    headline,
+    holdings: rows,
+    idleStableUsd,
+    illiquid: { count: illiquid.length, tokens: illiquid.slice(0, 20), valueUsd: illiquidUsd },
+    insights: freshInsights,
+    lines,
+    movers: movers.map(({ change24hPct, change24hUsd, mint, symbol }) => ({ change24hPct, change24hUsd, mint, symbol })),
+    notification: {
+      body: [headline, ...lines.slice(0, 2)].join(' '),
+      title:
+        totalUsd < 0.01
+          ? 'Good morning'
+          : `Good morning · ${usd(totalUsd)} (${signedPct(change24hPct)})`,
+    },
+    pnl: pnlSummary,
+    totalUsd,
+    truncated,
+    unpricedCount,
+    wallet,
+  }
+}
+
+/** Reads the chain and Coingecko, then builds the briefing. */
+export async function getBriefing({ cache, coingecko, solana }, wallet) {
+  return cache.wrap(`briefing:${wallet}`, 30_000, async () => {
+    const all = await solana.walletHoldings(wallet)
+    const maxMints = MAX_MINTS[coingecko.plan] ?? MAX_MINTS.demo
+    const truncated = all.length > maxMints
+    const holdings = truncated ? all.slice(0, maxMints) : all
+    const mints = holdings.map((holding) => holding.mint)
+
+    const [prices, pnl] = await Promise.all([coingecko.tokenPrices(mints), coingecko.walletPnl(wallet)])
+
+    // Names and logos only for what is worth showing: wallets full of airdropped spam would burn the rate limit.
+    const worthShowing = holdings
+      .map((holding) => ({ mint: holding.mint, valueUsd: holding.amount * (prices.get(holding.mint)?.priceUsd ?? 0) }))
+      .filter((item) => item.valueUsd >= 0.01)
+      .sort((a, b) => b.valueUsd - a.valueUsd)
+      .slice(0, MAX_METADATA)
+      .map((item) => item.mint)
+    const metadata = await coingecko.tokenMetadata(worthShowing)
+
+    const draft = buildBriefing({ holdings, metadata, pnl, prices, truncated, wallet })
+    const insights = await collectInsights(coingecko, draft)
+    return insights.length ? buildBriefing({ holdings, insights, metadata, pnl, prices, truncated, wallet }) : draft
+  })
+}
+
+/** Coin Insights for the two tokens that moved the wallet most, so the "why" comes from Coingecko. */
+async function collectInsights(coingecko, briefing) {
+  const byMint = new Map(briefing.holdings.map((row) => [row.mint, row]))
+  const targets = briefing.movers
+    .map((mover) => byMint.get(mover.mint))
+    .filter((row) => row?.coingeckoCoinId)
+    .slice(0, 2)
+  const lists = await Promise.all(
+    targets.map(async (row) => {
+      const items = await coingecko.coinInsights(row.coingeckoCoinId)
+      return items.map((item) => ({
+        coinId: row.coingeckoCoinId,
+        description: item.description ?? '',
+        postedAt: item.posted_at ?? null,
+        symbol: row.symbol,
+        title: item.title ?? '',
+      }))
+    }),
+  )
+  return lists.flat().filter((insight) => insight.title && insight.postedAt)
+}
+
+function sum(list, pick) {
+  return list.reduce((total, item) => total + pick(item), 0)
+}
+
+function num(value) {
+  if (value === null || value === undefined) return null
+  const number = Number(value)
+  return Number.isFinite(number) ? number : null
+}

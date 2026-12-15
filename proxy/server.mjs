@@ -1,0 +1,129 @@
+import { createServer } from 'node:http'
+
+import { getBriefing } from './src/briefing.mjs'
+import { createCache } from './src/cache.mjs'
+import { CoinGeckoError, createCoinGecko } from './src/coingecko.mjs'
+import { BadRequest, createJupiter, getQuote } from './src/quote.mjs'
+import { createSolana } from './src/solana.mjs'
+import { getTokenCheck } from './src/tokencheck.mjs'
+import { isSolanaAddress, PAY_WITH, TARGETS } from './src/tokens.mjs'
+
+const env = process.env
+const cache = createCache()
+const deps = {
+  cache,
+  coingecko: createCoinGecko({
+    apiKey: env.COINGECKO_API_KEY,
+    baseUrl: env.COINGECKO_BASE_URL || undefined,
+    cache,
+    plan: env.COINGECKO_PLAN || 'pro',
+  }),
+  jupiter: createJupiter({
+    apiKey: env.JUPITER_API_KEY,
+    baseUrl: env.JUPITER_API_URL || 'https://lite-api.jup.ag/swap/v1',
+  }),
+  solana: createSolana({ cache, rpcUrl: env.SOLANA_RPC_URL || 'https://api.mainnet-beta.solana.com' }),
+}
+const rateLimit = Number(env.RATE_LIMIT_PER_MINUTE || 90)
+const hits = new Map()
+
+function allowed(ip) {
+  const minute = Math.floor(Date.now() / 60_000)
+  const entry = hits.get(ip)
+  if (!entry || entry.minute !== minute) {
+    if (hits.size > 10_000) hits.clear()
+    hits.set(ip, { count: 1, minute })
+    return true
+  }
+  entry.count++
+  return entry.count <= rateLimit
+}
+
+function send(response, status, body) {
+  response.writeHead(status, {
+    'access-control-allow-origin': '*',
+    'cache-control': 'no-store',
+    'content-type': 'application/json; charset=utf-8',
+  })
+  response.end(JSON.stringify(body))
+}
+
+function requireAddress(value, label) {
+  if (!isSolanaAddress(value)) throw new BadRequest(`${label} is not a valid Solana address.`)
+  return value
+}
+
+async function route(url) {
+  const path = url.pathname.replace(/\/+$/, '') || '/'
+  const query = url.searchParams
+
+  if (path === '/' || path === '/health') {
+    return { hasCoingeckoKey: Boolean(env.COINGECKO_API_KEY), ok: true, plan: deps.coingecko.plan, service: 'rendi-proxy' }
+  }
+  if (path === '/v1/briefing') {
+    return getBriefing(deps, requireAddress(query.get('wallet'), 'wallet'))
+  }
+  if (path === '/v1/targets') {
+    const prices = await deps.coingecko.tokenPrices(TARGETS.map((target) => target.mint))
+    return {
+      attribution: 'Data provided by CoinGecko',
+      payWith: PAY_WITH,
+      targets: TARGETS.map((target) => ({ ...target, ...(prices.get(target.mint) ?? {}) })),
+    }
+  }
+  const tokenMatch = path.match(/^\/v1\/token\/([^/]+)$/)
+  if (tokenMatch) {
+    return getTokenCheck(deps, requireAddress(tokenMatch[1], 'mint'))
+  }
+  if (path === '/v1/quote') {
+    const amountUsd = Number(query.get('amountUsd'))
+    if (!(amountUsd >= 0.1 && amountUsd <= 10_000)) throw new BadRequest('amountUsd must be between 0.1 and 10000.')
+    const slippageBps = Math.round(Number(query.get('slippageBps') ?? 50))
+    if (!(slippageBps >= 1 && slippageBps <= 300)) throw new BadRequest('slippageBps must be between 1 and 300.')
+    return getQuote(deps, {
+      amountUsd,
+      inputMint: requireAddress(query.get('inputMint'), 'inputMint'),
+      outputMint: requireAddress(query.get('outputMint'), 'outputMint'),
+      slippageBps,
+      wallet: requireAddress(query.get('wallet'), 'wallet'),
+    })
+  }
+  return null
+}
+
+const server = createServer(async (request, response) => {
+  if (request.method === 'OPTIONS') {
+    response.writeHead(204, { 'access-control-allow-headers': 'content-type', 'access-control-allow-origin': '*' })
+    return response.end()
+  }
+  if (request.method !== 'GET') return send(response, 405, { error: { code: 'method', message: 'Only GET is supported.' } })
+
+  const ip = String(request.headers['x-forwarded-for'] ?? request.socket.remoteAddress ?? '').split(',')[0].trim()
+  if (!allowed(ip)) return send(response, 429, { error: { code: 'rate-limit', message: 'Too many requests. Try again in a minute.' } })
+
+  try {
+    const body = await route(new URL(request.url, 'http://localhost'))
+    if (body === null) return send(response, 404, { error: { code: 'not-found', message: 'Unknown route.' } })
+    send(response, 200, body)
+  } catch (error) {
+    if (error instanceof BadRequest) {
+      return send(response, 400, { error: { code: 'bad-request', message: error.message } })
+    }
+    if (error instanceof CoinGeckoError && (error.status === 401 || error.status === 403)) {
+      console.error(error.message)
+      return send(response, 503, {
+        error: { code: 'coingecko-key', message: 'The server has no working Coingecko API key for this request.' },
+      })
+    }
+    if (error instanceof CoinGeckoError && error.status === 429) {
+      return send(response, 429, { error: { code: 'coingecko-rate-limit', message: 'Market data is rate limited. Try again shortly.' } })
+    }
+    console.error(error)
+    send(response, 502, { error: { code: 'upstream', message: 'Could not reach market data or the Solana network.' } })
+  }
+})
+
+const port = Number(env.PORT || 8788)
+server.listen(port, () => {
+  console.log(`rendi-proxy listening on :${port} (Coingecko plan: ${deps.coingecko.plan}, key set: ${Boolean(env.COINGECKO_API_KEY)})`)
+})
