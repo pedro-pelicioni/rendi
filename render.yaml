@@ -21,3 +21,6 @@ services:
       # A dedicated Solana mainnet RPC URL (Helius, Triton, QuickNode). The public one is heavily rate limited.
       - key: SOLANA_RPC_URL
         sync: false
+      # SHA-256 fingerprint of the key that signs the release APK (see proxy/.env.example).
+      - key: ANDROID_CERT_SHA256
+        sync: false

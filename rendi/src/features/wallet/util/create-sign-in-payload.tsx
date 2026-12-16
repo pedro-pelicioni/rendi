@@ -1,10 +1,14 @@
 import { Account, type SignInPayload, type SolanaClusterId } from '@wallet-ui/react-native-kit'
 
 import * as Linking from 'expo-linking'
+
+import { APP_IDENTITY } from '@/features/shared/data-access/config'
 import { WalletSignInSession } from '@/features/wallet/util/create-sign-in-session'
 
-export const APP_DOMAIN = 'rendi'
-export const APP_URI = Linking.createURL('/')
+// The sign-in message names the same address the wallet prompt shows, so a wallet that compares the two agrees.
+const IS_WEB_IDENTITY = APP_IDENTITY.uri.startsWith('https://')
+export const APP_DOMAIN = IS_WEB_IDENTITY ? APP_IDENTITY.uri.replace(/^https:\/\//, '').split('/')[0] : 'rendi'
+export const APP_URI = IS_WEB_IDENTITY ? APP_IDENTITY.uri : Linking.createURL('/')
 export const EXPIRES_AT_SECONDS = 60
 
 export function createSignInPayload({

@@ -11,6 +11,15 @@ export const PROXY_URL = (process.env.EXPO_PUBLIC_PROXY_URL ?? 'http://10.0.2.2:
  */
 export const MAINNET_RPC_URL = process.env.EXPO_PUBLIC_SOLANA_RPC_URL || `${PROXY_URL}/v1/rpc`
 
+/**
+ * Who the app says it is when it asks a wallet for something. With a deployed server the address is
+ * its HTTPS URL, where the wallet finds the icon and the file that links the address to this app.
+ * A local development server has no such address, so the app's own scheme is used.
+ */
+export const APP_IDENTITY: { icon?: string; name: string; uri: string } = PROXY_URL.startsWith('https://')
+  ? { icon: 'icon.png', name: 'Rendi', uri: PROXY_URL }
+  : { name: 'Rendi', uri: 'rendi://rendi' }
+
 export const SOL_MINT = 'So11111111111111111111111111111111111111112'
 export const USDC_MINT = 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v'
 export const SKR_MINT = 'SKRbvo6Gf7GondiT3BbTfuRDPqLWei4j2Qy2NPGZhW3'

@@ -4,6 +4,7 @@ import { getBriefing } from './src/briefing.mjs'
 import { createCache } from './src/cache.mjs'
 import { CoinGeckoError, createCoinGecko } from './src/coingecko.mjs'
 import { getHistory } from './src/history.mjs'
+import { appIcon, assetLinks, parseFingerprints } from './src/identity.mjs'
 import { createLastGood } from './src/last-good.mjs'
 import { BadRequest, createJupiter, getQuote } from './src/quote.mjs'
 import { forwardRpc, MAX_RPC_BODY_BYTES, parseRpcRequest } from './src/rpc.mjs'
@@ -142,6 +143,20 @@ const server = createServer(async (request, response) => {
   const isRpc = request.method === 'POST' && url.pathname.replace(/\/+$/, '') === '/v1/rpc'
   if (request.method !== 'GET' && !isRpc) {
     return send(response, 405, { error: { code: 'method', message: 'Only GET is supported here.' } })
+  }
+
+  // What a wallet fetches to show who is asking: the icon, and the link between this address and the app.
+  const path = url.pathname.replace(/\/+$/, '')
+  if (request.method === 'GET' && (path === '/icon.png' || path === '/favicon.ico')) {
+    response.writeHead(200, {
+      'access-control-allow-origin': '*',
+      'cache-control': 'public, max-age=86400',
+      'content-type': 'image/png',
+    })
+    return response.end(appIcon())
+  }
+  if (request.method === 'GET' && path === '/.well-known/assetlinks.json') {
+    return send(response, 200, assetLinks(parseFingerprints(env.ANDROID_CERT_SHA256)))
   }
 
   const ip = String(request.headers['x-forwarded-for'] ?? request.socket.remoteAddress ?? '').split(',')[0].trim()

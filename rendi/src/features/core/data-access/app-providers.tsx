@@ -8,9 +8,10 @@ import type { PropsWithChildren, ReactNode } from 'react'
 
 import { ClusterProvider, useAppCluster } from '@/features/cluster/data-access/cluster-provider'
 import { createClusterProps } from '@/features/cluster/data-access/create-cluster-props'
+import { APP_IDENTITY } from '@/features/shared/data-access/config'
 import { ShellUiThemeStatusBar } from '@/features/shell/ui/shell-ui-theme-status-bar'
 
-const identity: AppIdentity = { name: 'Rendi', uri: 'rendi://rendi' }
+const identity: AppIdentity = APP_IDENTITY
 const queryClient = new QueryClient()
 const clusterConfig = createClusterProps()
 
