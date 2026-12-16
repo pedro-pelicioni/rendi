@@ -103,7 +103,7 @@ export function RenSheet({ game, ren }: { game: GameState; ren: RenState }) {
         <View style={{ alignItems: 'baseline', flexDirection: 'row', gap: 10 }}>
           <PixelText size={28}>Ren</PixelText>
           <PixelText size={18} tone="accent">
-            {`${rank.name} · Lv ${game.level}`}
+            {rank.name}
           </PixelText>
         </View>
         <Txt style={{ textAlign: 'center' }} tone="soft" variant="small">

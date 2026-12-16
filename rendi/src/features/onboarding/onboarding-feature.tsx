@@ -29,7 +29,7 @@ import { useYields } from '@/features/investor/data-access/use-yields'
 import { ClassEmblem } from '@/features/investor/ui/emblem'
 import { formatApy, RiskTag } from '@/features/investor/ui/risk-tag'
 import { TokenVerdict } from '@/features/plan/ui/token-verdict'
-import { GhostButton, PixelMeter, PixelText, PrimaryButton, Txt } from '@/features/shared/ui/kit'
+import { Figure, GhostButton, PixelMeter, PixelText, PrimaryButton, Txt } from '@/features/shared/ui/kit'
 import { color, radius } from '@/features/shared/ui/theme'
 
 /**
@@ -102,7 +102,7 @@ export function OnboardingFeature() {
         )}
         {question !== null ? (
           <View style={{ flex: 1, gap: 6 }}>
-            <PixelText size={13} tone="muted">{`Question ${question + 1} of ${QUESTIONS.length}`}</PixelText>
+            <Txt tone="muted" variant="label">{`Question ${question + 1} of ${QUESTIONS.length}`}</Txt>
             <PixelMeter segments={QUESTIONS.length} value={(question + 1) / QUESTIONS.length} />
           </View>
         ) : (
@@ -141,7 +141,7 @@ export function OnboardingFeature() {
 function Welcome({ onStart }: { onStart: () => void }) {
   return (
     <View style={styles.page}>
-      <View style={styles.center}>
+      <View style={[styles.center, styles.middle]}>
         <RenSprite mood="lit" size={210} />
         <PixelText size={44} tone="accent">
           Rendi
@@ -199,7 +199,7 @@ function TourCard({ index, onNext }: { index: number; onNext: () => void }) {
   const card = CARDS[index]
   return (
     <View style={styles.page}>
-      <View style={[styles.center, { gap: 22 }]}>
+      <View style={[styles.center, styles.middle, { gap: 22 }]}>
         <RenSprite mood={card.mood} size={150} />
         <View style={{ alignSelf: 'stretch' }}>{card.visual()}</View>
         <View style={{ gap: 8 }}>
@@ -272,9 +272,9 @@ function RateRows() {
             {row.name}
           </Txt>
           <RiskTag risk={row.risk} />
-          <PixelText size={16} style={{ minWidth: 52, textAlign: 'right' }} tone="accent">
+          <Figure style={{ minWidth: 56, textAlign: 'right' }} tone="accent">
             {row.apy}
-          </PixelText>
+          </Figure>
         </View>
       ))}
       <Txt tone="dim" variant="small">
@@ -365,9 +365,9 @@ function Result({ answers, firstTime, onRetake }: { answers: Answers; firstTime:
           <Txt variant="heading">{`${info.name} profile`}</Txt>
           {firstTime ? (
             <Animated.View entering={FadeIn.delay(700)}>
-              <PixelText size={15} tone="accent">
+              <Figure size="sm" tone="accent">
                 +15 XP
-              </PixelText>
+              </Figure>
             </Animated.View>
           ) : null}
         </View>
@@ -430,9 +430,9 @@ function BestPick({ klass, profile }: { klass: string; profile: ReturnType<typeo
               <Txt numberOfLines={1} tone="muted" variant="small">{`${pick.detail} · ${pick.symbol}`}</Txt>
             </View>
             <View style={{ alignItems: 'flex-end' }}>
-              <PixelText size={30} tone="accent">
+              <Figure size="lg" tone="accent">
                 {formatApy(pick.apy)}
-              </PixelText>
+              </Figure>
               <Txt tone="dim" variant="small">
                 a year, varies
               </Txt>
@@ -455,6 +455,7 @@ function BestPick({ klass, profile }: { klass: string; profile: ReturnType<typeo
 
 const styles = StyleSheet.create({
   center: { alignItems: 'center', gap: 14 },
+  middle: { flex: 1, justifyContent: 'center' },
   centerText: { textAlign: 'center' },
   dayBox: {
     backgroundColor: color.surfaceHigh,

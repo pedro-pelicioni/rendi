@@ -309,15 +309,21 @@ export function XpBar({ floor, level, next, xp }: { floor: number; level: number
   return (
     <View accessibilityLabel={`Level ${level}, ${xp} of ${next} XP`} style={{ gap: 8 }}>
       <View style={styles.rowBetween}>
-        <PixelText size={15}>{`Level ${level}`}</PixelText>
-        <PixelText size={14} tone="muted">{`${xp} / ${next} XP`}</PixelText>
+        <View style={{ alignItems: 'baseline', flexDirection: 'row', gap: 6 }}>
+          <PixelText size={15}>Level</PixelText>
+          <Figure>{level}</Figure>
+        </View>
+        <Figure size="sm" tone="muted">{`${xp} / ${next} XP`}</Figure>
       </View>
       <PixelMeter value={(xp - floor) / (next - floor)} />
     </View>
   )
 }
 
-/** Game text: Ren, levels, stats. Never prices or amounts, which stay in the plain faces. */
+/**
+ * Game text: Ren, ranks, stats, class names. Words only: its 5 reads as an S, so numbers (levels, XP, prices,
+ * rates) stay in the plain faces.
+ */
 export function PixelText({
   children,
   numberOfLines,
@@ -516,7 +522,7 @@ const styles = StyleSheet.create({
     paddingVertical: 6,
   },
   levelChipLabel: { color: color.accent, fontFamily: font.pixelRegular, fontSize: 14 },
-  levelChipNumber: { color: color.accent, fontFamily: font.pixel, fontSize: 15 },
+  levelChipNumber: { color: color.accent, fontFamily: font.monoMedium, fontSize: 15 },
   meter: { backgroundColor: color.line, overflow: 'hidden' },
   notice: { borderLeftWidth: 2, gap: 6, paddingLeft: 14, paddingVertical: 2 },
   panel: {

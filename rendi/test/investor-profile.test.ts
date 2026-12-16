@@ -3,6 +3,7 @@ import { test } from 'node:test'
 
 import {
   type Answers,
+  dollarPick,
   idleEstimate,
   isComplete,
   profileFor,
@@ -48,4 +49,15 @@ test('idle dollars: only stablecoins count', () => {
   )
   assert.equal(idleUsd, 68.28)
   assert.ok(Math.abs(yearlyUsd - 2.936) < 0.001)
+})
+
+test('idle dollars are quoted at a dollar yield, never at SOL staking', () => {
+  const pools = [
+    { asset: 'USDC', id: 'kamino' },
+    { asset: 'SOL', id: 'inf' },
+    { asset: 'USDC', id: 'rwa' },
+  ]
+  assert.equal(dollarPick(pools, 'inf')?.id, 'kamino')
+  assert.equal(dollarPick(pools, 'rwa')?.id, 'rwa')
+  assert.equal(dollarPick([{ asset: 'SOL', id: 'inf' }], 'inf'), null)
 })

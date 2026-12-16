@@ -121,6 +121,16 @@ export function idleEstimate(holdings: { isStable: boolean; valueUsd: number }[]
   return { idleUsd, yearlyUsd: (idleUsd * apy) / 100 }
 }
 
+/**
+ * Pure: the pool to quote for idle dollars. Dollars earn dollar yields, so a SOL staking pick does not count:
+ * the profile's pick if it is a dollar pool, else its best ranked dollar pool.
+ */
+export function dollarPick<T extends { asset: string; id: string }>(pools: T[], pickId: string | null): T | null {
+  const pick = pools.find((pool) => pool.id === pickId)
+  if (pick && pick.asset !== 'SOL') return pick
+  return pools.find((pool) => pool.asset !== 'SOL') ?? null
+}
+
 /** Pure: why this profile, in the person's own answers. */
 export function profileReason(answers: Answers): string | null {
   if (answers.horizon === 0) return 'You may need this money within months, so it stays in dollars.'

@@ -1,9 +1,10 @@
+import Ionicons from '@expo/vector-icons/Ionicons'
 import { useMobileWallet } from '@wallet-ui/react-native-kit'
 import { useRouter } from 'expo-router'
 import { Linking, Pressable, View } from 'react-native'
 
 import { useBriefing } from '@/features/briefing/data-access/use-briefing'
-import { idleEstimate, PROFILES, type YieldRisk } from '@/features/investor/data-access/investor-profile'
+import { dollarPick, idleEstimate, PROFILES, type YieldRisk } from '@/features/investor/data-access/investor-profile'
 import { retakeProfile, useInvestor } from '@/features/investor/data-access/investor-store'
 import { useYields } from '@/features/investor/data-access/use-yields'
 import { ClassEmblem } from '@/features/investor/ui/emblem'
@@ -12,6 +13,7 @@ import type { YieldPool } from '@/features/shared/data-access/api'
 import { formatUsd } from '@/features/shared/data-access/format'
 import {
   Divider,
+  Figure,
   GhostButton,
   Notice,
   Panel,
@@ -22,6 +24,7 @@ import {
   TokenAvatar,
   Txt,
 } from '@/features/shared/ui/kit'
+import { color } from '@/features/shared/ui/theme'
 
 const SECTIONS: Record<YieldRisk, { text: string; title: string }> = {
   high: {
@@ -58,7 +61,8 @@ export function EarnFeature() {
   const info = PROFILES[investor.id]
   const pools = yields.data?.pools ?? []
   const pick = pools.find((pool) => pool.id === yields.data?.pick)
-  const estimate = pick && briefing.data ? idleEstimate(briefing.data.holdings, pick.apy) : null
+  const dollars = dollarPick(pools, yields.data?.pick ?? null)
+  const estimate = dollars && briefing.data ? idleEstimate(briefing.data.holdings, dollars.apy) : null
 
   return (
     <Screen>
@@ -84,7 +88,7 @@ export function EarnFeature() {
             <Txt
               tone="muted"
               variant="small"
-            >{`At ${formatApy(pick?.apy ?? 0)} on ${pick?.project}, if the rate holds. Rates change every day.`}</Txt>
+            >{`At ${formatApy(dollars?.apy ?? 0)} on ${dollars?.project}, if the rate holds. Rates change every day.`}</Txt>
           </>
         ) : null}
       </Panel>
@@ -137,9 +141,15 @@ export function EarnFeature() {
   )
 }
 
+/** One pool. The whole row opens its page; only a high risk gets its own reason, the section says the rest. */
 function PoolRow({ onBuy, pick, pool }: { onBuy?: () => void; pick: boolean; pool: YieldPool }) {
   return (
-    <View style={{ gap: 10 }}>
+    <Pressable
+      accessibilityHint="Opens the pool's page"
+      accessibilityRole="link"
+      onPress={() => void Linking.openURL(pool.url)}
+      style={({ pressed }) => [{ gap: 10 }, pressed && { opacity: 0.7 }]}
+    >
       <View style={{ alignItems: 'center', flexDirection: 'row', gap: 12 }}>
         <TokenAvatar imageUrl={pool.imageUrl} size={34} symbol={pool.asset} />
         <View style={{ flex: 1, gap: 2 }}>
@@ -149,9 +159,9 @@ function PoolRow({ onBuy, pick, pool }: { onBuy?: () => void; pick: boolean; poo
           <Txt numberOfLines={1} tone="muted" variant="small">{`${pool.detail} · ${pool.symbol}`}</Txt>
         </View>
         <View style={{ alignItems: 'flex-end' }}>
-          <PixelText size={22} tone="accent">
+          <Figure size="lg" tone="accent">
             {formatApy(pool.apy)}
-          </PixelText>
+          </Figure>
           <Txt tone="dim" variant="small">{`${compactUsd(pool.tvlUsd)} in it`}</Txt>
         </View>
       </View>
@@ -162,20 +172,21 @@ function PoolRow({ onBuy, pick, pool }: { onBuy?: () => void; pick: boolean; poo
             Best match
           </PixelText>
         ) : null}
-      </View>
-      <Txt tone="soft" variant="small">
-        {pool.why}
-      </Txt>
-      <View style={{ flexDirection: 'row', gap: 10 }}>
-        <View style={{ flex: 1 }}>
-          <GhostButton icon="open-outline" label="Details" onPress={() => void Linking.openURL(pool.url)} />
-        </View>
+        <View style={{ flex: 1 }} />
         {onBuy ? (
-          <View style={{ flex: 1 }}>
-            <GhostButton icon="flag-outline" label="Buy it daily" onPress={onBuy} />
-          </View>
+          <Pressable accessibilityRole="button" hitSlop={10} onPress={onBuy}>
+            <Txt tone="accent" variant="label">
+              Buy it daily
+            </Txt>
+          </Pressable>
         ) : null}
+        <Ionicons color={color.muted} name="open-outline" size={16} />
       </View>
-    </View>
+      {pool.risk === 'high' ? (
+        <Txt tone="soft" variant="small">
+          {pool.why}
+        </Txt>
+      ) : null}
+    </Pressable>
   )
 }

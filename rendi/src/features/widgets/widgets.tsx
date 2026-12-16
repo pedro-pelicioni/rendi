@@ -70,12 +70,15 @@ export function RenWidget({ data, height, width }: { data: WidgetData; height: n
         style={{ alignItems: 'center', flexDirection: 'row', justifyContent: 'space-between', width: 'match_parent' }}
       >
         <TextWidget style={{ color: TEXT, fontFamily: PIXEL, fontSize: 16 }} text="Ren" />
-        <TextWidget style={{ color: ACCENT, fontFamily: PIXEL, fontSize: 15 }} text={`Lv ${data.level}`} />
+        <TextWidget
+          style={{ color: ACCENT, fontFamily: 'sans-serif-medium', fontSize: 15 }}
+          text={`Lv ${data.level}`}
+        />
       </FlexWidget>
       <ImageWidget image={SPRITES[data.ren.mood]} imageHeight={sprite} imageWidth={sprite} />
       <TextWidget
         maxLines={1}
-        style={{ color: data.ren.mood === 'wait' ? ACCENT : SOFT, fontFamily: PIXEL, fontSize: 15 }}
+        style={{ color: data.ren.mood === 'wait' ? ACCENT : SOFT, fontFamily: 'sans-serif-medium', fontSize: 14 }}
         text={data.ren.label}
         truncate="END"
       />
@@ -119,7 +122,7 @@ export function HoardWidget({ data, height, width }: { data: WidgetData; height:
       >
         <TextWidget
           maxLines={1}
-          style={{ color: MUTED, fontFamily: PIXEL, fontSize: 14 }}
+          style={{ color: MUTED, fontFamily: 'sans-serif-medium', fontSize: 14 }}
           text={`Ren · ${data.ren.label}`}
           truncate="END"
         />
@@ -136,7 +139,10 @@ export function HoardWidget({ data, height, width }: { data: WidgetData; height:
           truncate="END"
         />
         <FlexWidget style={{ alignItems: 'center', flexDirection: 'row', flexGap: 8, marginTop: 4 }}>
-          <TextWidget style={{ color: ACCENT, fontFamily: PIXEL, fontSize: 14 }} text={`Lv ${data.level}`} />
+          <TextWidget
+            style={{ color: ACCENT, fontFamily: 'sans-serif-medium', fontSize: 14 }}
+            text={`Lv ${data.level}`}
+          />
           <FlexWidget style={{ backgroundColor: LINE, height: 8, width: track }}>
             <FlexWidget style={{ backgroundColor: ACCENT, height: 8, width: filled }} />
           </FlexWidget>
