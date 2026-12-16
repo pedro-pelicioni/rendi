@@ -4,10 +4,15 @@
   "private": true,
   "type": "module",
   "description": "Keeps the Coingecko API key off the phone: briefing, token check and swap quote endpoints for Rendi.",
-  "engines": { "node": ">=22" },
+  "engines": {
+    "node": ">=22"
+  },
   "scripts": {
     "start": "node server.mjs",
     "dev": "node --watch --env-file-if-exists=.env server.mjs",
     "test": "node --test"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.22.0"
   }
 }

@@ -1,5 +1,7 @@
 import { createServer } from 'node:http'
 
+import { AskError, buildContext, createAsk, MAX_ASK_BODY_BYTES, parseAsk } from './src/ask.mjs'
+
 import { getBriefing } from './src/briefing.mjs'
 import { createCache } from './src/cache.mjs'
 import { CoinGeckoError, createCoinGecko } from './src/coingecko.mjs'
@@ -18,6 +20,7 @@ const env = process.env
 const rpcUrl = env.SOLANA_RPC_URL || 'https://api.mainnet-beta.solana.com'
 const cache = createCache()
 const deps = {
+  ask: createAsk({ apiKey: env.ANTHROPIC_API_KEY, dailyLimit: Number(env.ASK_DAILY_LIMIT) || undefined }),
   cache,
   coingecko: createCoinGecko({
     apiKey: env.COINGECKO_API_KEY,
@@ -91,6 +94,7 @@ async function route(url) {
 
   if (path === '/' || path === '/health') {
     return {
+      hasClaudeKey: deps.ask.enabled,
       hasCoingeckoKey: Boolean(env.COINGECKO_API_KEY),
       hasPodsKey: deps.pods.enabled,
       // "public" means no key is set and Coingecko's keyless endpoints are in use: same data, low rate limit.
@@ -172,7 +176,8 @@ const server = createServer(async (request, response) => {
   }
   const url = new URL(request.url, 'http://localhost')
   const isRpc = request.method === 'POST' && url.pathname.replace(/\/+$/, '') === '/v1/rpc'
-  if (request.method !== 'GET' && !isRpc) {
+  const isAsk = request.method === 'POST' && url.pathname.replace(/\/+$/, '') === '/v1/ask'
+  if (request.method !== 'GET' && !isRpc && !isAsk) {
     return send(response, 405, { error: { code: 'method', message: 'Only GET is supported here.' } })
   }
 
@@ -206,6 +211,17 @@ const server = createServer(async (request, response) => {
       const call = parseRpcRequest(await readBody(request, MAX_RPC_BODY_BYTES))
       return send(response, 200, await forwardRpc({ rpcUrl }, call))
     }
+    if (isAsk) {
+      // Ren's answers: the wallet and the yields are read here, never taken from the app, so the numbers are real.
+      const ask = parseAsk(await readBody(request, MAX_ASK_BODY_BYTES))
+      const [briefing, yields] = await Promise.all([
+        getBriefing(deps, ask.wallet).catch(() => null),
+        getYields(deps, ask.profile).catch(() => null),
+      ])
+      const context = buildContext({ briefing, game: ask.game, profile: ask.profile, yields })
+      const reply = await deps.ask.answer({ context, messages: ask.messages, wallet: ask.wallet })
+      return send(response, 200, { asOf: new Date().toISOString(), ...reply })
+    }
     const body = await route(url)
     if (body === null) return send(response, 404, { error: { code: 'not-found', message: 'Unknown route.' } })
     lastGood.remember(url, body)
@@ -213,6 +229,9 @@ const server = createServer(async (request, response) => {
   } catch (error) {
     if (error instanceof BadRequest) {
       return send(response, 400, { error: { code: 'bad-request', message: error.message } })
+    }
+    if (error instanceof AskError) {
+      return send(response, error.status, { error: { code: error.code, message: error.message } })
     }
     if (error instanceof PodsError) {
       console.error(`pods ${error.status} ${error.code ?? ''}: ${error.message}`)
