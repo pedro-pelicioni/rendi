@@ -8,7 +8,7 @@ import { useEffect, useMemo } from 'react'
 import { Pressable, RefreshControl, View } from 'react-native'
 
 import { buildNotificationContent } from '@/features/briefing/data-access/briefing-notification'
-import { topMovers } from '@/features/briefing/data-access/movers'
+import { moveCause } from '@/features/briefing/data-access/movers'
 import { EarnCard } from '@/features/investor/ui/earn-card'
 import { notificationsAllowed, scheduleDailyBriefing } from '@/features/briefing/data-access/notifications'
 import { useBriefing, useHistory } from '@/features/briefing/data-access/use-briefing'
@@ -22,7 +22,6 @@ import { rememberWallet, useFills, usePlan } from '@/features/plan/data-access/p
 import { $serverWaking, type Briefing } from '@/features/shared/data-access/api'
 import {
   formatAmount,
-  formatSignedPct,
   formatSignedUsd,
   formatTime,
   formatUsd,
@@ -298,7 +297,7 @@ function Worth({
   }, [history, briefing.totalUsd])
   const buyDates = useMemo(() => new Set(fillDates), [fillDates])
   const empty = briefing.holdings.length === 0
-  const movers = topMovers(briefing.holdings)
+  const cause = moveCause(briefing.change24hUsd, briefing.holdings)
   const tone = (usd: number) => (usd >= 0 ? 'up' : 'down')
 
   return (
@@ -306,35 +305,18 @@ function Worth({
       <View style={{ gap: 4 }}>
         <Figure size="xl">{formatUsd(briefing.totalUsd)}</Figure>
         {changed ? (
-          <View style={{ gap: 6 }}>
+          <View style={{ gap: 4 }}>
+            {/* One number for the whole wallet, in dollars; the tokens behind it are named in words below. */}
             <View style={{ alignItems: 'baseline', flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-              <Figure tone={tone(briefing.change24hUsd)}>
-                {`${formatSignedUsd(briefing.change24hUsd)} (${formatSignedPct(briefing.change24hPct)})`}
-              </Figure>
+              <Figure tone={tone(briefing.change24hUsd)}>{formatSignedUsd(briefing.change24hUsd)}</Figure>
               <Txt tone="muted" variant="small">
-                whole wallet, last 24 hours
+                in the last 24 hours
               </Txt>
             </View>
-            {/* Which tokens made that change, so the number above is never anonymous. */}
-            {movers.length > 0 ? (
-              <View style={{ alignItems: 'baseline', flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-                <Txt tone="muted" variant="small">
-                  Moved by
-                </Txt>
-                {movers.map((mover, index) => (
-                  <View key={mover.mint} style={{ alignItems: 'baseline', flexDirection: 'row', gap: 5 }}>
-                    <Txt variant="label">{mover.symbol}</Txt>
-                    <Figure size="sm" tone={tone(mover.change24hUsd)}>
-                      {`${formatSignedUsd(mover.change24hUsd)} (${formatSignedPct(mover.change24hPct)})`}
-                    </Figure>
-                    {index < movers.length - 1 ? (
-                      <Txt tone="dim" variant="small">
-                        and
-                      </Txt>
-                    ) : null}
-                  </View>
-                ))}
-              </View>
+            {cause ? (
+              <Txt tone="soft" variant="small">
+                {cause}
+              </Txt>
             ) : null}
           </View>
         ) : (
