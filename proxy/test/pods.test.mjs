@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
 import { createCache } from '../src/cache.mjs'
-import { createPods, planTransaction, podsPools } from '../src/pods.mjs'
+import { createPods, planTransaction, podsMessage, podsPools } from '../src/pods.mjs'
 import { BadRequest } from '../src/quote.mjs'
 import { SOL_MINT, USDC_MINT } from '../src/tokens.mjs'
 import { mergePools, pickPools } from '../src/yields.mjs'
@@ -34,7 +34,7 @@ test('pods pools: known assets with a real rate, ready to deposit', () => {
   const [usdc, sol] = pools
   assert.equal(usdc.risk, 'low')
   assert.equal(sol.risk, 'medium')
-  assert.deepEqual(usdc.deposit, { strategyId: 'Kamino-USDC-solana', via: 'Pods' })
+  assert.deepEqual(usdc.deposit, { maxUsd: 100, strategyId: 'Kamino-USDC-solana', via: 'Pods' })
   assert.ok(Math.abs(usdc.apy - 4.4968) < 1e-9)
 })
 
@@ -77,7 +77,7 @@ test('plan: amounts become the token smallest unit, never rounded up, within lim
   assert.equal(planTransaction({ action: 'lend', amount: '2.5', strategy: strategy() }).amountRaw, '2500000')
   assert.equal(planTransaction({ action: 'withdraw', amount: '0.1234567', strategy: strategy() }).amountRaw, '123456')
   assert.equal(planTransaction({ action: 'lend', amount: '0.05', strategy: SOL }).amountRaw, '50000000')
-  for (const bad of ['0', '-1', 'abc', '1e3', '10001', '0.0000001']) {
+  for (const bad of ['0', '-1', 'abc', '1e3', '100.01', '0.0000001']) {
     assert.throws(() => planTransaction({ action: 'lend', amount: bad, strategy: strategy() }), BadRequest, bad)
   }
   assert.throws(() => planTransaction({ action: 'borrow', amount: '1', strategy: strategy() }), BadRequest)
@@ -109,4 +109,33 @@ test('client: sends the key in its header, asks for the transaction with the raw
 
 test('client: no key, no Pods', () => {
   assert.equal(createPods({ apiKey: '', cache: createCache() }).enabled, false)
+})
+
+test('limits: $100 for dollars by default, configurable, and Pods refusals in plain words', () => {
+  assert.equal(planTransaction({ action: 'lend', amount: '100', strategy: strategy() }).amountRaw, '100000000')
+  assert.throws(() => planTransaction({ action: 'lend', amount: '101', strategy: strategy() }), /limited to \$100/)
+  assert.equal(planTransaction({ action: 'lend', amount: '250', maxUsd: 500, strategy: strategy() }).amountRaw, '250000000')
+  assert.match(
+    podsMessage({ code: 'PLG_TRANSACTION_LIMIT_EXCEEDED', message: 'Transaction exceeds the PLG USD limit' }),
+    /limited to \$100/,
+  )
+  assert.equal(
+    podsMessage({ code: null, message: 'Vanilla type Kamino Lend obligation does not exist for wallet X.' }),
+    'There is nothing in this market to withdraw yet.',
+  )
+})
+
+test('client: a Pods refusal keeps its code and reads plainly', async () => {
+  const refusal = { error: { code: 'PLG_TRANSACTION_LIMIT_EXCEEDED', message: 'Transaction exceeds the PLG USD limit' } }
+  const fetchImpl = async (url) =>
+    String(url).includes('/bytecode')
+      ? { json: async () => refusal, ok: false, status: 400 }
+      : { json: async () => ({ data: [SOL] }), ok: true, status: 200 }
+  const pods = createPods({ apiKey: 'k', cache: createCache(), fetchImpl })
+  await assert.rejects(pods.transaction({ action: 'lend', amount: '5', strategyId: 'Kamino-SOL-solana', wallet: 'W' }), (error) => {
+    assert.equal(error.code, 'PLG_TRANSACTION_LIMIT_EXCEEDED')
+    assert.equal(error.status, 400)
+    assert.match(error.message, /limited to \$100/)
+    return true
+  })
 })

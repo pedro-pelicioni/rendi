@@ -146,7 +146,9 @@ export async function getYields(deps, profile) {
       return pickPools(body?.data)
     }),
     // Pods only adds pools that can be deposited into from Rendi; without it the list still loads.
-    deps.pods?.enabled ? deps.pods.strategies().then(podsPools).catch(() => []) : [],
+    deps.pods?.enabled
+      ? deps.pods.strategies().then((list) => podsPools(list, { maxUsd: deps.pods.maxUsd })).catch(() => [])
+      : [],
   ])
   const pools = mergePools(llama, pods)
   const { pick, pools: ranked } = rankForProfile(pools, profile)

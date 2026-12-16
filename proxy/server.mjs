@@ -29,7 +29,12 @@ const deps = {
     apiKey: env.JUPITER_API_KEY,
     baseUrl: env.JUPITER_API_URL || 'https://lite-api.jup.ag/swap/v1',
   }),
-  pods: createPods({ apiKey: env.PODS_API_KEY, baseUrl: env.PODS_API_URL || undefined, cache }),
+  pods: createPods({
+    apiKey: env.PODS_API_KEY,
+    baseUrl: env.PODS_API_URL || undefined,
+    cache,
+    maxUsd: Number(env.PODS_MAX_USD) || undefined,
+  }),
   solana: createSolana({ cache, rpcUrl }),
 }
 const rateLimit = Number(env.RATE_LIMIT_PER_MINUTE || 90)
@@ -210,10 +215,14 @@ const server = createServer(async (request, response) => {
       return send(response, 400, { error: { code: 'bad-request', message: error.message } })
     }
     if (error instanceof PodsError) {
-      console.error(`pods ${error.status}: ${error.message}`)
-      return send(response, error.status === 400 ? 400 : 502, {
-        error: { code: 'pods', message: error.status === 400 ? error.message : 'The deposit service did not answer. Try again shortly.' },
-      })
+      console.error(`pods ${error.status} ${error.code ?? ''}: ${error.message}`)
+      if (error.status === 401 || error.status === 403) {
+        return send(response, 503, { error: { code: 'pods-key', message: 'Deposits are not set up on this server.' } })
+      }
+      if (error.status >= 400 && error.status < 500) {
+        return send(response, 400, { error: { code: 'pods', message: error.message } })
+      }
+      return send(response, 502, { error: { code: 'pods', message: 'The deposit service did not answer. Try again shortly.' } })
     }
     if (error instanceof CoinGeckoError && (error.status === 401 || error.status === 403)) {
       console.error(error.message)

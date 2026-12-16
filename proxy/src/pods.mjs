@@ -9,16 +9,27 @@ import { ASSETS, classify, MIN_TVL_USD } from './yields.mjs'
  */
 export const PODS_URL = 'https://api.pods.finance'
 export class PodsError extends Error {
-  constructor(status, message) {
+  constructor(status, message, code = null) {
     super(message)
     this.status = status
+    this.code = code
   }
 }
 
-/** Largest amount Rendi will build in one transaction, in the token's own units. */
-const MAX_AMOUNT = { PYUSD: 10_000, SOL: 50, USDC: 10_000, USDT: 10_000 }
+/** A new Pods account may move at most this many dollars in one transaction until Pods approves it. */
+export const DEFAULT_MAX_USD = 100
+const DOLLARS = new Set(['PYUSD', 'USDC', 'USDT'])
+/** SOL has no dollar price here; Pods' own dollar limit applies to it. */
+const MAX_SOL = 50
 
-export function createPods({ apiKey, baseUrl = PODS_URL, cache, fetchImpl = fetch }) {
+/** Pure: what a person reads when Pods refuses a transaction. */
+export function podsMessage({ code, message }, maxUsd = DEFAULT_MAX_USD) {
+  if (code === 'PLG_TRANSACTION_LIMIT_EXCEEDED') return `Deposits through Rendi are limited to $${maxUsd} at a time for now.`
+  if (/obligation does not exist/i.test(message ?? '')) return 'There is nothing in this market to withdraw yet.'
+  return String(message ?? 'The deposit service refused this request.').slice(0, 200)
+}
+
+export function createPods({ apiKey, baseUrl = PODS_URL, cache, fetchImpl = fetch, maxUsd = DEFAULT_MAX_USD }) {
   async function call(path, params) {
     const url = new URL(path, baseUrl)
     for (const [key, value] of Object.entries(params ?? {})) url.searchParams.set(key, String(value))
@@ -28,8 +39,9 @@ export function createPods({ apiKey, baseUrl = PODS_URL, cache, fetchImpl = fetc
     })
     const body = await response.json().catch(() => null)
     if (!response.ok) {
+      const code = body?.error?.code ?? null
       const message = body?.error?.message ?? body?.message ?? `Pods answered ${response.status}.`
-      throw new PodsError(response.status, String(message).slice(0, 200))
+      throw new PodsError(response.status, podsMessage({ code, message }, maxUsd), code)
     }
     return body
   }
@@ -45,7 +57,7 @@ export function createPods({ apiKey, baseUrl = PODS_URL, cache, fetchImpl = fetc
   /** An unsigned transaction for the person's wallet: deposit ("lend") or withdraw. */
   async function transaction({ action, amount, strategyId, wallet }) {
     const strategy = (await strategies()).find((item) => item.id === strategyId)
-    const plan = planTransaction({ action, amount, strategy })
+    const plan = planTransaction({ action, amount, maxUsd, strategy })
     const body = await call(`/strategies/${encodeURIComponent(strategy.id)}/bytecode`, {
       action,
       amount: plan.amountRaw,
@@ -62,11 +74,11 @@ export function createPods({ apiKey, baseUrl = PODS_URL, cache, fetchImpl = fetc
     }
   }
 
-  return { enabled: Boolean(apiKey), strategies, transaction }
+  return { enabled: Boolean(apiKey), maxUsd, strategies, transaction }
 }
 
 /** Pure: checks a request against the strategy and turns the amount into the token's smallest unit. */
-export function planTransaction({ action, amount, strategy }) {
+export function planTransaction({ action, amount, maxUsd = DEFAULT_MAX_USD, strategy }) {
   if (!strategy || strategy.network !== 'solana' || !strategy.isActive || strategy.paused) {
     throw new BadRequest('Unknown or paused strategy.')
   }
@@ -78,7 +90,13 @@ export function planTransaction({ action, amount, strategy }) {
   const text = String(amount ?? '')
   if (!/^\d+(\.\d+)?$/.test(text)) throw new BadRequest('amount must be a positive number.')
   const value = Number(text)
-  if (!(value > 0) || value > MAX_AMOUNT[asset]) throw new BadRequest(`amount must be above 0 and at most ${MAX_AMOUNT[asset]} ${asset}.`)
+  const max = DOLLARS.has(asset) ? maxUsd : MAX_SOL
+  if (!(value > 0)) throw new BadRequest('amount must be above 0.')
+  if (value > max) {
+    throw new BadRequest(
+      DOLLARS.has(asset) ? `Deposits through Rendi are limited to $${max} at a time for now.` : `amount must be at most ${max} ${asset}.`,
+    )
+  }
   const [whole, fraction = ''] = text.split('.')
   // Extra digits beyond the token's precision are dropped, never rounded up.
   const amountRaw = (BigInt(whole) * 10n ** BigInt(decimals) + BigInt((fraction + '0'.repeat(decimals)).slice(0, decimals) || '0')).toString()
@@ -87,7 +105,7 @@ export function planTransaction({ action, amount, strategy }) {
 }
 
 /** Pure: Pods strategies as pools in Rendi's list, with what is needed to deposit from the app. */
-export function podsPools(strategies) {
+export function podsPools(strategies, { maxUsd = DEFAULT_MAX_USD } = {}) {
   const pools = []
   for (const strategy of Array.isArray(strategies) ? strategies : []) {
     if (strategy?.network !== 'solana' || !strategy.isActive || strategy.paused) continue
@@ -104,7 +122,7 @@ export function podsPools(strategies) {
       asset,
       assetMint: strategy.underlyingAsset,
       buyMint: null,
-      deposit: { strategyId: strategy.id, via: 'Pods' },
+      deposit: { maxUsd, strategyId: strategy.id, via: 'Pods' },
       detail: 'Main market',
       id: `pods:${strategy.id}`,
       project: strategy.protocolInfo?.name ?? strategy.protocol ?? 'Kamino',
