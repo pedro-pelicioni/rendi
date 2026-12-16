@@ -83,6 +83,8 @@ export interface YieldPool {
   assetMint: string
   /** Set when Rendi can buy this as the daily buy (JitoSOL). */
   buyMint: string | null
+  /** Set when Rendi can build the deposit itself, through Pods, for the person's wallet to sign. */
+  deposit: PoolDeposit | null
   /** The market or vault name, or "Earn" and "Liquid staking". */
   detail: string
   id: string
@@ -95,6 +97,29 @@ export interface YieldPool {
   /** The pool's page on DefiLlama. */
   url: string
   why: string
+}
+
+export interface PoolDeposit {
+  /** Most dollars one deposit may move for now. */
+  maxUsd: number
+  strategyId: string
+  via: string
+}
+
+export interface EarnTransaction {
+  action: 'lend' | 'withdraw'
+  amount: string
+  amountRaw: string
+  asOf: string
+  asset: string
+  assetMint: string
+  decimals: number
+  /** Pods' fee, in the token's smallest unit. */
+  feeCharged: string
+  strategyId: string
+  /** Unsigned, base64. */
+  transaction: string
+  via: string
 }
 
 export interface Yields {
@@ -253,5 +278,7 @@ export const api = {
     get<Quote>('/v1/quote', params),
   targets: () => get<TargetsResponse>('/v1/targets'),
   tokenCheck: (mint: string) => get<TokenCheck>(`/v1/token/${mint}`),
+  earnTransaction: (params: { action: 'lend' | 'withdraw'; amount: string; strategy: string; wallet: string }) =>
+    get<EarnTransaction>('/v1/earn/transaction', params),
   yields: (profile: ProfileId) => get<Yields>('/v1/yields', { profile }),
 }

@@ -1,16 +1,17 @@
 import Ionicons from '@expo/vector-icons/Ionicons'
 import { useMobileWallet } from '@wallet-ui/react-native-kit'
 import { useRouter } from 'expo-router'
-import { Linking, Pressable, View } from 'react-native'
+import { Linking, Pressable, StyleSheet, View } from 'react-native'
 
 import { useBriefing } from '@/features/briefing/data-access/use-briefing'
+import { depositedIn, useDeposits } from '@/features/investor/data-access/deposit-store'
 import { dollarPick, idleEstimate, PROFILES, type YieldRisk } from '@/features/investor/data-access/investor-profile'
 import { retakeProfile, useInvestor } from '@/features/investor/data-access/investor-store'
 import { useYields } from '@/features/investor/data-access/use-yields'
 import { ClassEmblem } from '@/features/investor/ui/emblem'
 import { formatApy, RiskTag } from '@/features/investor/ui/risk-tag'
 import type { YieldPool } from '@/features/shared/data-access/api'
-import { formatUsd } from '@/features/shared/data-access/format'
+import { formatAmount, formatUsd } from '@/features/shared/data-access/format'
 import {
   Divider,
   Figure,
@@ -45,6 +46,7 @@ export function EarnFeature() {
   const { account } = useMobileWallet()
   const briefing = useBriefing(account?.address)
   const yields = useYields(investor?.id ?? null)
+  const deposits = useDeposits()
 
   if (!investor) {
     return (
@@ -122,7 +124,13 @@ export function EarnFeature() {
               <View key={pool.id} style={{ gap: 14 }}>
                 <Divider />
                 <PoolRow
+                  deposited={pool.deposit ? depositedIn(deposits, pool.deposit.strategyId) : 0}
                   onBuy={pool.buyMint ? () => router.navigate('/plan') : undefined}
+                  onDeposit={
+                    pool.deposit && account
+                      ? () => router.navigate({ params: { pool: pool.id }, pathname: '/deposit' })
+                      : undefined
+                  }
                   pick={pool.id === pick?.id}
                   pool={pool}
                 />
@@ -134,7 +142,7 @@ export function EarnFeature() {
 
       {yields.data ? (
         <Txt tone="dim" variant="small">
-          {`${yields.data.attribution} Rendi shows where to earn; you deposit on the protocol's own app, from your own wallet. Not financial advice.`}
+          {`${yields.data.attribution} Markets with Deposit are built by Pods and signed by your own wallet; for the rest you deposit on the protocol's own app. Not financial advice.`}
         </Txt>
       ) : null}
     </Screen>
@@ -142,7 +150,19 @@ export function EarnFeature() {
 }
 
 /** One pool. The whole row opens its page; only a high risk gets its own reason, the section says the rest. */
-function PoolRow({ onBuy, pick, pool }: { onBuy?: () => void; pick: boolean; pool: YieldPool }) {
+function PoolRow({
+  deposited,
+  onBuy,
+  onDeposit,
+  pick,
+  pool,
+}: {
+  deposited: number
+  onBuy?: () => void
+  onDeposit?: () => void
+  pick: boolean
+  pool: YieldPool
+}) {
   return (
     <Pressable
       accessibilityHint="Opens the pool's page"
@@ -180,8 +200,34 @@ function PoolRow({ onBuy, pick, pool }: { onBuy?: () => void; pick: boolean; poo
             </Txt>
           </Pressable>
         ) : null}
+        {onDeposit ? (
+          <Pressable
+            accessibilityLabel={`Deposit into ${pool.project} ${pool.detail}`}
+            accessibilityRole="button"
+            hitSlop={10}
+            onPress={onDeposit}
+            style={({ pressed }) => [styles.deposit, pressed && { opacity: 0.7 }]}
+          >
+            <Txt tone="accent" variant="label">
+              Deposit
+            </Txt>
+          </Pressable>
+        ) : null}
         <Ionicons color={color.muted} name="open-outline" size={16} />
       </View>
+      {deposited > 0 ? (
+        <Pressable
+          accessibilityHint="Opens Kamino's app, where you can see and withdraw it"
+          accessibilityRole="link"
+          hitSlop={6}
+          onPress={() => void Linking.openURL('https://app.kamino.finance/lending')}
+        >
+          <Txt
+            tone="soft"
+            variant="small"
+          >{`You put ${formatAmount(deposited)} ${pool.asset} here through Rendi. See it or withdraw on ${pool.project}'s app.`}</Txt>
+        </Pressable>
+      ) : null}
       {pool.risk === 'high' ? (
         <Txt tone="soft" variant="small">
           {pool.why}
@@ -190,3 +236,13 @@ function PoolRow({ onBuy, pick, pool }: { onBuy?: () => void; pick: boolean; poo
     </Pressable>
   )
 }
+
+const styles = StyleSheet.create({
+  deposit: {
+    borderColor: color.accent,
+    borderRadius: 999,
+    borderWidth: 1,
+    paddingHorizontal: 12,
+    paddingVertical: 4,
+  },
+})

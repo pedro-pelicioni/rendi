@@ -10,6 +10,7 @@ export default function WalletLayout() {
       <Stack.Screen name="index" options={{ headerShown: false, title: 'Home' }} />
       <Stack.Screen name="activity" options={{ title: 'Activity' }} />
       <Stack.Screen name="earn" options={{ title: 'Earn' }} />
+      <Stack.Screen name="deposit" options={{ title: 'Deposit' }} />
       <Stack.Screen name="review" options={{ title: "Review today's buy" }} />
     </Stack>
   )

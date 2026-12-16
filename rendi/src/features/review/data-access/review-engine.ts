@@ -2,6 +2,7 @@ import {
   address,
   getAddressEncoder,
   getBase64Encoder,
+  getCompiledTransactionMessageDecoder,
   getProgramDerivedAddress,
   getTransactionDecoder,
   type Transaction,
@@ -54,6 +55,24 @@ export async function deriveAssociatedTokenAddress(owner: string, mint: string, 
     seeds: [encoder.encode(address(owner)), encoder.encode(address(tokenProgram)), encoder.encode(address(mint))],
   })
   return derived as string
+}
+
+/**
+ * Who pays for a transaction and which programs it calls, read from its own bytes. Programs a transaction
+ * invokes are always in its static account list, never in a lookup table, so this list is complete.
+ */
+export function readTransaction(transactionBase64: string) {
+  const message = getCompiledTransactionMessageDecoder().decode(decodeTransaction(transactionBase64).messageBytes)
+  const keys = message.staticAccounts.map(String)
+  const indexes =
+    message.version === 1
+      ? message.instructionHeaders.map((header) => header.programAccountIndex)
+      : message.instructions.map((instruction) => instruction.programAddressIndex)
+  return {
+    feePayer: keys[0] ?? null,
+    programs: [...new Set(indexes.map((index) => keys[index] ?? `missing-${index}`))],
+    signers: message.header.numSignerAccounts,
+  }
 }
 
 export function decodeTransaction(transactionBase64: string): Transaction {
