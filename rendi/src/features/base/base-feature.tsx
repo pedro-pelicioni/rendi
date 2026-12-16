@@ -7,6 +7,9 @@ import { Platform, View } from 'react-native'
 import { IsoBase, type PlotId, type PlotState } from '@/features/base/ui/iso-base'
 import { achievements, FORGE_STEPS, SHIELD_STEPS, stepLevel } from '@/features/game/data-access/game-logic'
 import { useGame } from '@/features/game/data-access/game-store'
+import { useDeposits } from '@/features/investor/data-access/deposit-store'
+import { vaultState } from '@/features/investor/data-access/vault'
+import { VaultPanel } from '@/features/investor/ui/vault-panel'
 import { useRen } from '@/features/game/data-access/use-ren'
 import { RenSheet } from '@/features/game/ui/ren'
 import { usePlan } from '@/features/plan/data-access/plan-store'
@@ -29,7 +32,12 @@ import { useHasSeekerGenesisToken } from '@/features/wallet/data-access/use-has-
 import { pinRenWidget } from '@/features/widgets/update-widgets'
 import { useSkrName } from '@/features/wallet/data-access/use-skr-name'
 
-const SOON: Record<'autopilot' | 'radar' | 'vault', { name: string; text: string }> = {
+/** Read outside render, so the clock is not part of the component. */
+function currentTime() {
+  return Date.now()
+}
+
+const SOON: Record<'autopilot' | 'radar', { name: string; text: string }> = {
   autopilot: {
     name: 'Autopilot',
     text: 'Let Rendi make the daily buy for you on the days you cannot, from a small budget you set and can take back at any time.',
@@ -37,10 +45,6 @@ const SOON: Record<'autopilot' | 'radar' | 'vault', { name: string; text: string
   radar: {
     name: 'Radar',
     text: 'Trending and newly listed Solana pools from CoinGecko, passed through the same safety check as your daily buy.',
-  },
-  vault: {
-    name: 'Vault',
-    text: 'Put idle USDC to work in a lending market, with the same review before you sign and the live rate shown as it is.',
   },
 }
 
@@ -60,12 +64,19 @@ export function BaseFeature() {
   const reviewed = game.buys + game.shields
   const shield = stepLevel(reviewed, SHIELD_STEPS)
   const forgeOn = Boolean(plan?.enabled)
+  const vault = vaultState(useDeposits(), currentTime())
 
   const plots: PlotState[] = [
     { id: 'forge', level: forge.level, name: 'Forge', status: forgeOn ? 'on' : 'off' },
     { id: 'shield', level: shield.level, name: 'Shield', status: 'on' },
     { id: 'radar', name: SOON.radar.name, status: 'soon' },
-    { id: 'vault', name: SOON.vault.name, status: 'soon' },
+    {
+      badge: vault.open ? undefined : 'Locked',
+      id: 'vault',
+      level: vault.level,
+      name: 'Vault',
+      status: vault.open ? 'on' : 'off',
+    },
     { id: 'autopilot', name: SOON.autopilot.name, status: 'soon' },
   ]
   const earned = achievements(game, {
@@ -147,7 +158,9 @@ export function BaseFeature() {
         </Panel>
       ) : null}
 
-      {selected === 'radar' || selected === 'vault' || selected === 'autopilot' ? (
+      {selected === 'vault' ? <VaultPanel address={address} vault={vault} /> : null}
+
+      {selected === 'radar' || selected === 'autopilot' ? (
         <Panel>
           <SectionTitle right={<Tag label="Coming soon" />}>{SOON[selected].name}</SectionTitle>
           <Txt tone="soft" variant="small">

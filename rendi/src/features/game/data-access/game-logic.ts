@@ -6,7 +6,15 @@
 import type { Fill } from '@/features/plan/data-access/plan-logic'
 
 export type GameEventKind =
-  'check-in' | 'deposit' | 'notifications-on' | 'plan-set' | 'profile' | 'shield' | 'sign-in' | 'token-check'
+  | 'check-in'
+  | 'deposit'
+  | 'notifications-on'
+  | 'plan-set'
+  | 'profile'
+  | 'shield'
+  | 'sign-in'
+  | 'token-check'
+  | 'vault-key'
 
 export interface GameEvent {
   /** Local calendar day, YYYY-MM-DD. */
@@ -27,10 +35,18 @@ export const XP = {
   streak30: 400,
   streak7: 100,
   tokenCheck: 5,
+  vaultKey: 40,
 } as const
 
 /** Kinds that count once, ever. */
-export const ONCE: readonly GameEventKind[] = ['deposit', 'notifications-on', 'plan-set', 'profile', 'sign-in']
+export const ONCE: readonly GameEventKind[] = [
+  'deposit',
+  'notifications-on',
+  'plan-set',
+  'profile',
+  'sign-in',
+  'vault-key',
+]
 /** Kinds that count a few times a day at most, so repeating an action cannot farm XP. */
 export const DAILY_CAP: Partial<Record<GameEventKind, number>> = { 'check-in': 1, shield: 1, 'token-check': 3 }
 
@@ -100,6 +116,10 @@ export interface GameState {
   buys: number
   checkIns: number
   checks: number
+  /** A deposit went into the Vault from Rendi. */
+  deposited: boolean
+  /** The Vault earned back what its key cost. */
+  keyPaid: boolean
   level: number
   levelFloorXp: number
   lines: XpLine[]
@@ -131,6 +151,7 @@ export function summarizeGame(fills: Fill[], events: GameEvent[]): GameState {
     { count: count('plan-set'), label: 'Daily buy set up', xp: count('plan-set') * XP.planSet },
     { count: count('profile'), label: 'Investor profile taken', xp: count('profile') * XP.profile },
     { count: count('deposit'), label: 'First money put to work', xp: count('deposit') * XP.deposit },
+    { count: count('vault-key'), label: 'Vault key paid back', xp: count('vault-key') * XP.vaultKey },
     {
       count: count('notifications-on'),
       label: 'Morning briefing on',
@@ -151,6 +172,8 @@ export function summarizeGame(fills: Fill[], events: GameEvent[]): GameState {
     nextLevelXp: next,
     progress,
     shields: count('shield'),
+    deposited: count('deposit') > 0,
+    keyPaid: count('vault-key') > 0,
     signedIn: count('sign-in') > 0,
     xp,
   }
@@ -233,6 +256,8 @@ export function achievements(
       title: 'Shield held',
     },
     { earned: state.signedIn, id: 'verified', text: 'Sign in with your wallet.', title: 'Verified' },
+    { earned: state.deposited, id: 'vault', text: 'Put idle money to work from Rendi.', title: 'Vault opened' },
+    { earned: state.keyPaid, id: 'key', text: 'Your vault earned back what its key cost.', title: 'Key paid back' },
     { earned: isSeeker, id: 'seeker', text: 'Connect a wallet with a Seeker Genesis Token.', title: 'Seeker' },
     { earned: hasSkrName, id: 'skr', text: 'Connect a wallet with a .skr name.', title: 'Named' },
   ]

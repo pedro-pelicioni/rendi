@@ -13,11 +13,13 @@ import { useBriefing } from '@/features/briefing/data-access/use-briefing'
 import { useAppCluster } from '@/features/cluster/data-access/cluster-provider'
 import { XP } from '@/features/game/data-access/game-logic'
 import { logEvent } from '@/features/game/data-access/game-store'
-import { $deposits, addDeposit } from '@/features/investor/data-access/deposit-store'
-import { type DepositVerdict, judgeDeposit } from '@/features/investor/data-access/deposit-verdict'
+import { $deposits, addDeposit, useDeposits } from '@/features/investor/data-access/deposit-store'
+import { type DepositVerdict, judgeDeposit, SETUP_FROM_SOL } from '@/features/investor/data-access/deposit-verdict'
 import { useInvestor } from '@/features/investor/data-access/investor-store'
 import { useYields } from '@/features/investor/data-access/use-yields'
+import { KEY_SOL_ESTIMATE, monthsText, paybackMonths } from '@/features/investor/data-access/vault'
 import { formatApy, RiskTag } from '@/features/investor/ui/risk-tag'
+import { KeyArt, VaultKeyCard } from '@/features/investor/ui/vault-key'
 import {
   decodeTransaction,
   type KnownToken,
@@ -79,6 +81,8 @@ interface DepositResult {
   amount: number
   confirmed: boolean
   first: boolean
+  /** Months this deposit needs to earn back the key it bought, or null when it bought none. */
+  keyMonths: number | null
   signature: string
 }
 
@@ -134,6 +138,7 @@ function DepositInto({
   const { cluster } = useAppCluster()
   const briefing = useBriefing(account.address)
   const onMainnet = cluster.id === 'solana:mainnet'
+  const vaultOpen = useDeposits().length > 0
   const deposit = pool.deposit!
   const isDollar = DOLLARS.has(pool.asset)
 
@@ -173,11 +178,15 @@ function DepositInto({
       if (status.failed) throw new Error('The network rejected the transaction. Nothing was deposited.')
 
       const first = $deposits.get().length === 0
+      const paidKey = current.verdict.networkCostSol >= SETUP_FROM_SOL
       addDeposit({
         amount: current.verdict.paid,
+        amountUsd: current.verdict.paid * assetPriceUsd,
+        apy: pool.apy,
         asset: pool.asset,
         at: new Date().toISOString(),
         confirmed: status.confirmed,
+        keyUsd: paidKey ? current.verdict.setupUsd : null,
         poolId: pool.id,
         project: pool.project,
         signature,
@@ -186,7 +195,16 @@ function DepositInto({
       logEvent('deposit')
       void queryClient.invalidateQueries({ queryKey: ['briefing', account.address] })
       void queryClient.invalidateQueries({ queryKey: ['history', account.address] })
-      return { amount: current.verdict.paid, confirmed: status.confirmed, first, signature }
+      return {
+        amount: current.verdict.paid,
+        confirmed: status.confirmed,
+        first,
+        keyMonths:
+          paidKey && current.verdict.setupUsd
+            ? paybackMonths(current.verdict.setupUsd, current.verdict.paid * assetPriceUsd, pool.apy)
+            : null,
+        signature,
+      }
     },
     onSuccess: () => {
       void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => undefined)
@@ -243,6 +261,8 @@ function DepositInto({
 
   const data = review.data
   const blocked = data?.verdict.level === 'block'
+  // The review's own numbers, once it has read a deposit that would go through.
+  const exact = data && data.verdict.paid > 0 ? data.verdict : null
   useEffect(() => {
     if (blocked) void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning).catch(() => undefined)
   }, [blocked])
@@ -265,6 +285,14 @@ function DepositInto({
             >{`Now in ${pool.project}, earning about ${formatApy(pool.apy)} a year. The rate moves every day.`}</Txt>
           </View>
           {sign.data.first ? <Tag label={`+${XP.deposit} XP`} tone="accent" /> : null}
+          <View style={{ alignItems: 'center', flexDirection: 'row', gap: 10 }}>
+            <KeyArt size={32} />
+            <Txt style={{ flex: 1 }} tone="soft" variant="small">
+              {sign.data.keyMonths !== null
+                ? `Your vault is open. It earns its key back in about ${monthsText(sign.data.keyMonths)}; watch it in Base.`
+                : 'It went into your vault. Watch it grow in Base.'}
+            </Txt>
+          </View>
           {sign.data.confirmed ? null : (
             <Txt tone="muted" variant="small">
               The network has not confirmed it yet. Check your wallet in a moment.
@@ -274,7 +302,8 @@ function DepositInto({
             {`Signature ${sign.data.signature.slice(0, 8)}…${sign.data.signature.slice(-8)}`}
           </Figure>
         </Panel>
-        <PrimaryButton label="Back to Earn" onPress={() => router.back()} />
+        <PrimaryButton label="See your vault" onPress={() => router.navigate('/base')} />
+        <GhostButton label="Back to Earn" onPress={() => router.back()} />
       </Screen>
     )
   }
@@ -359,6 +388,21 @@ function DepositInto({
               : `About ${formatUsd(amount * assetPriceUsd * (pool.apy / 100))} a year at today's rate.`}
         </Txt>
       </Panel>
+
+      <VaultKeyCard
+        amountUsd={amount > 0 ? amount * assetPriceUsd : 0}
+        apy={pool.apy}
+        estimated={!exact}
+        keySol={exact ? exact.networkCostSol : KEY_SOL_ESTIMATE}
+        keyUsd={exact ? exact.setupUsd : solPriceUsd !== null ? KEY_SOL_ESTIMATE * solPriceUsd : null}
+        maxUsd={isDollar ? max : 0}
+        onPick={(value) => {
+          setReviewing(false)
+          setText(String(value))
+        }}
+        open={exact ? exact.networkCostSol < SETUP_FROM_SOL : vaultOpen}
+        project={pool.project}
+      />
 
       {!reviewing ? (
         <PrimaryButton

@@ -8,6 +8,8 @@ import { color } from '@/features/shared/ui/theme'
 export type PlotId = 'autopilot' | 'forge' | 'radar' | 'shield' | 'vault'
 
 export interface PlotState {
+  /** Shown under the building in place of its level, for example "Locked". */
+  badge?: string
   id: PlotId
   /** 1 to 4. Only for buildings that exist. */
   level?: number
@@ -142,6 +144,44 @@ function Shield({ level, p }: { level: number; p: Projection }) {
   )
 }
 
+/** The Vault: a strongbox with a lid and a door. Locked it is grey; open, its door glows. It rises with each level. */
+function Vault({ level, open, p }: { level: number; open: boolean; p: Projection }) {
+  const { size, x, y } = PLOTS.vault
+  const paint = open ? PAINT.accent : PAINT.idle
+  const height = 0.75 + 0.22 * level
+  const front = y + size - 0.25
+  const door: [number, number, number][] = [
+    [x + 0.6, front, height - 0.18],
+    [x + size - 0.6, front, height - 0.18],
+    [x + size - 0.6, front, 0.14],
+    [x + 0.6, front, 0.14],
+  ]
+  const middle = (height - 0.04) / 2 + 0.06
+  const dial: [number, number, number][] = [
+    [x + size / 2 - 0.13, front, middle + 0.13],
+    [x + size / 2 + 0.13, front, middle + 0.13],
+    [x + size / 2 + 0.13, front, middle - 0.13],
+    [x + size / 2 - 0.13, front, middle - 0.13],
+  ]
+  return (
+    <G>
+      <Box faces={boxFaces(p, x + 0.25, y + 0.25, x + size - 0.25, front, 0, height)} paint={paint} />
+      <Box
+        faces={boxFaces(p, x + 0.12, y + 0.12, x + size - 0.12, y + size - 0.12, height, height + 0.22)}
+        paint={paint}
+      />
+      <Polygon
+        fill={open ? color.accent : '#1E1E1E'}
+        points={points(p, door)}
+        stroke={open ? color.accent : color.dim}
+        strokeLinejoin="round"
+        strokeWidth={1}
+      />
+      <Polygon fill={open ? color.accentInk : color.dim} points={points(p, dial)} />
+    </G>
+  )
+}
+
 /**
  * The base: a field with one plot per function. Buildings that exist stand up and grow with use;
  * functions that are not built yet are empty, dashed plots.
@@ -222,6 +262,9 @@ export function IsoBase({
                   />
                   {id === 'forge' ? <Forge level={plot.level ?? 1} lit={plot.status === 'on'} p={p} /> : null}
                   {id === 'shield' ? <Shield level={plot.level ?? 1} p={p} /> : null}
+                  {id === 'vault' && plot.status !== 'soon' ? (
+                    <Vault level={plot.level ?? 1} open={plot.status === 'on'} p={p} />
+                  ) : null}
                 </G>
               )
             })}
@@ -239,7 +282,7 @@ export function IsoBase({
             return (
               <View key={plot.id} pointerEvents="box-none" style={{ position: 'absolute' }}>
                 <Pressable
-                  accessibilityLabel={`${plot.name}, ${built ? `level ${plot.level ?? 1}` : 'coming soon'}`}
+                  accessibilityLabel={`${plot.name}, ${plot.badge ?? (built ? `level ${plot.level ?? 1}` : 'coming soon')}`}
                   accessibilityRole="button"
                   accessibilityState={{ selected: selected === plot.id }}
                   onPress={() => onSelect(plot.id)}
@@ -266,9 +309,9 @@ export function IsoBase({
                   </Txt>
                   <Figure
                     size="sm"
-                    tone={built ? (plot.status === 'on' && plot.id === 'forge' ? 'accent' : 'muted') : 'dim'}
+                    tone={built ? (plot.status === 'on' && plot.id !== 'shield' ? 'accent' : 'muted') : 'dim'}
                   >
-                    {built ? `Lv ${plot.level ?? 1}` : 'Soon'}
+                    {plot.badge ?? (built ? `Lv ${plot.level ?? 1}` : 'Soon')}
                   </Figure>
                 </View>
               </View>

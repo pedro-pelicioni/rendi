@@ -138,17 +138,10 @@ export function judgeDeposit(input: DepositInput): DepositVerdict {
   } else if (networkCostSol >= SETUP_FROM_SOL) {
     setupUsd = input.solPriceUsd ? networkCostSol * input.solPriceUsd : null
     checks.push({
-      detail: `${trim(networkCostSol)} SOL${setupUsd ? ` (about $${setupUsd.toFixed(2)})` : ''} opens your ${input.project} account. Only the first deposit pays it.`,
+      detail: `${trim(networkCostSol)} SOL${setupUsd ? ` (about $${setupUsd.toFixed(2)})` : ''} opens your ${input.project} account, the key to your vault. Only the first deposit pays it.`,
       level: 'info',
-      title: 'One-time account cost',
+      title: 'Vault key, paid once',
     })
-    if (setupUsd !== null && setupUsd > yearlyUsd) {
-      checks.push({
-        detail: `At ${input.apy.toFixed(1)}% a year this deposit earns about $${yearlyUsd.toFixed(2)}, less than the account cost. A larger first deposit pays it back sooner.`,
-        level: 'warn',
-        title: 'Small for a first deposit',
-      })
-    }
   } else if (networkCostSol >= 0.0005) {
     checks.push({ detail: `${trim(networkCostSol)} SOL in network fees.`, level: 'info', title: 'Network cost' })
   }

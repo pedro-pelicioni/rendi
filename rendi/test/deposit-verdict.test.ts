@@ -66,16 +66,11 @@ test('taking more than typed, or another token, is refused', () => {
   assert.equal(judgeDeposit({ ...base, changes: [change(SOL, -0.00002, 'SOL')] }).level, 'block')
 })
 
-test('the first deposit shows its account cost, and warns when the deposit cannot earn it back in a year', () => {
+test('the first deposit shows the vault key it buys; how soon it pays back is the vault quest, not a warning', () => {
   const opening = [change(USDC, -10, 'USDC'), change(SOL, -0.031, 'SOL')]
   const small = judgeDeposit({ ...base, changes: opening })
-  assert.equal(small.level, 'warn')
-  assert.deepEqual(titles(small), [
-    'The amount you typed',
-    'One-time account cost',
-    'Small for a first deposit',
-    'Goes straight to Kamino',
-  ])
+  assert.equal(small.level, 'ok')
+  assert.deepEqual(titles(small), ['The amount you typed', 'Vault key, paid once', 'Goes straight to Kamino'])
   assert.ok(Math.abs((small.setupUsd ?? 0) - 4.03) < 1e-9)
 
   const larger = judgeDeposit({
@@ -84,7 +79,7 @@ test('the first deposit shows its account cost, and warns when the deposit canno
     changes: [change(USDC, -100, 'USDC'), change(SOL, -0.031, 'SOL')],
   })
   assert.equal(larger.level, 'ok')
-  assert.ok(titles(larger).includes('One-time account cost'))
+  assert.ok(titles(larger).includes('Vault key, paid once'))
 
   const greedy = judgeDeposit({ ...base, changes: [change(USDC, -10, 'USDC'), change(SOL, -0.5, 'SOL')] })
   assert.ok(titles(greedy).includes('It takes extra SOL'))
