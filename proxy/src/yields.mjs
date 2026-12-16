@@ -1,3 +1,4 @@
+import { podsPools } from './pods.mjs'
 import { SOL_MINT, USDC_MINT, USDT_MINT } from './tokens.mjs'
 
 /**
@@ -11,7 +12,7 @@ export const MIN_TVL_USD = 10_000_000
 const PYUSD_MINT = '2b1kV6DkPAnxd5ixfnxCpjxmKwqjjaYmCZfHsFu24GXo'
 const JITOSOL_MINT = 'J1toso1uCk3RLmjorhTtrVwY9HJ7X8V9yYac6Y7kGCPn'
 
-const ASSETS = new Map([
+export const ASSETS = new Map([
   [USDC_MINT, 'USDC'],
   [USDT_MINT, 'USDT'],
   [PYUSD_MINT, 'PYUSD'],
@@ -37,6 +38,47 @@ const PER_RISK = 3
 
 const pct = (value) => `${value.toFixed(value >= 10 ? 0 : 1)}%`
 
+/** Pure: the risk class of a pool and the plain reason for it. */
+export function classify({ apy, apyReward = 0, asset, kind }) {
+  if (asset === 'SOL') {
+    return {
+      risk: 'medium',
+      why:
+        kind === 'stake'
+          ? `Staked SOL. It earns about ${pct(apy)} a year in SOL, and its dollar value moves with the price of SOL.`
+          : 'SOL lent to borrowers. It earns in SOL, and its dollar value moves with the price of SOL.',
+    }
+  }
+  if (apyReward / apy >= 0.3) {
+    return { risk: 'high', why: `${pct(apyReward)} of the ${pct(apy)} is paid in reward tokens, which can stop at any time.` }
+  }
+  if (apy > 6) {
+    return { risk: 'high', why: 'A dollar yield this high comes from riskier borrowers or real-world loans, chosen by a curator.' }
+  }
+  return { risk: 'low', why: "Dollars lent on one of Solana's largest markets. The rate moves with demand for loans." }
+}
+
+/** Kamino's main lending market, as DefiLlama names it. The same reserves Pods deposits into. */
+const KAMINO_MAIN = new Set(['SOL/BTC Market', 'Main Market'])
+
+/**
+ * Pure: DefiLlama's pools plus the ones Rendi can deposit into through Pods. A Pods strategy replaces
+ * DefiLlama's row for the same Kamino main market reserve, keeping that row's page as its link.
+ */
+export function mergePools(llama, pods) {
+  const merged = [...llama]
+  for (const pool of pods) {
+    const twin = merged.findIndex((row) => row.project === 'Kamino' && KAMINO_MAIN.has(row.detail) && row.asset === pool.asset)
+    if (twin >= 0) {
+      const [row] = merged.splice(twin, 1)
+      merged.push({ ...pool, url: row.url })
+    } else {
+      merged.push(pool)
+    }
+  }
+  return merged
+}
+
 /** Pure: the pools Rendi can show, each with a risk class and a plain reason for it. */
 export function pickPools(rows) {
   const pools = []
@@ -55,27 +97,8 @@ export function pickPools(rows) {
 
     const apyBase = Number(row.apyBase) || 0
     const apyReward = Number(row.apyReward) || 0
-    const rewardShare = apyReward / apy
-    let risk
-    let why
-    if (asset === 'SOL') {
-      risk = 'medium'
-      why =
-        project.kind === 'stake'
-          ? `Staked SOL. It earns about ${pct(apy)} a year in SOL, and its dollar value moves with the price of SOL.`
-          : `SOL lent to borrowers. It earns in SOL, and its dollar value moves with the price of SOL.`
-    } else if (rewardShare >= 0.3) {
-      risk = 'high'
-      why = `${pct(apyReward)} of the ${pct(apy)} is paid in reward tokens, which can stop at any time.`
-    } else if (apy > 6) {
-      risk = 'high'
-      why = `A dollar yield this high comes from riskier borrowers or real-world loans, chosen by a curator.`
-    } else {
-      risk = 'low'
-      why = `Dollars lent on one of Solana's largest markets. The rate moves with demand for loans.`
-    }
-
     pools.push({
+      ...classify({ apy, apyReward, asset, kind: project.kind }),
       apy,
       apyBase,
       apyReward,
@@ -83,14 +106,13 @@ export function pickPools(rows) {
       assetMint,
       // Rendi can already buy JitoSOL as the daily buy, so that pool can be chosen in one tap.
       buyMint: row.symbol === 'JITOSOL' ? JITOSOL_MINT : null,
+      deposit: null,
       detail: row.poolMeta && row.poolMeta !== 'Earn' ? row.poolMeta : project.kind === 'stake' ? 'Liquid staking' : 'Earn',
       id: row.pool,
       project: project.name,
-      risk,
       symbol: row.symbol,
       tvlUsd,
       url: `https://defillama.com/yields/pool/${row.pool}`,
-      why,
     })
   }
   return pools
@@ -116,18 +138,25 @@ export function rankForProfile(pools, profile) {
 }
 
 export async function getYields(deps, profile) {
-  const pools = await deps.cache.wrap('llama-pools', 30 * 60_000, async () => {
-    const response = await (deps.fetch ?? fetch)(LLAMA_POOLS_URL, { signal: AbortSignal.timeout(25_000) })
-    if (!response.ok) throw new Error(`Yield data answered ${response.status}.`)
-    const body = await response.json()
-    return pickPools(body?.data)
-  })
+  const [llama, pods] = await Promise.all([
+    deps.cache.wrap('llama-pools', 30 * 60_000, async () => {
+      const response = await (deps.fetch ?? fetch)(LLAMA_POOLS_URL, { signal: AbortSignal.timeout(25_000) })
+      if (!response.ok) throw new Error(`Yield data answered ${response.status}.`)
+      const body = await response.json()
+      return pickPools(body?.data)
+    }),
+    // Pods only adds pools that can be deposited into from Rendi; without it the list still loads.
+    deps.pods?.enabled ? deps.pods.strategies().then(podsPools).catch(() => []) : [],
+  ])
+  const pools = mergePools(llama, pods)
   const { pick, pools: ranked } = rankForProfile(pools, profile)
   const mints = [...new Set(ranked.map((pool) => pool.assetMint))]
   const metadata = await deps.coingecko.tokenMetadata(mints).catch(() => new Map())
   return {
     asOf: new Date().toISOString(),
-    attribution: 'Yields from DefiLlama. Token data from CoinGecko.',
+    attribution: pools.some((pool) => pool.deposit)
+      ? 'Yields from DefiLlama and Pods. Token data from CoinGecko.'
+      : 'Yields from DefiLlama. Token data from CoinGecko.',
     pick,
     pools: ranked.map((pool) => ({ ...pool, imageUrl: metadata.get(pool.assetMint)?.imageUrl ?? null })),
     profile,

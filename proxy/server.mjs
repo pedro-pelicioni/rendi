@@ -12,6 +12,7 @@ import { createSolana } from './src/solana.mjs'
 import { getTokenCheck } from './src/tokencheck.mjs'
 import { isSolanaAddress, PAY_WITH, TARGETS } from './src/tokens.mjs'
 import { getYields, PROFILE_RISKS } from './src/yields.mjs'
+import { createPods, PodsError } from './src/pods.mjs'
 
 const env = process.env
 const rpcUrl = env.SOLANA_RPC_URL || 'https://api.mainnet-beta.solana.com'
@@ -28,6 +29,7 @@ const deps = {
     apiKey: env.JUPITER_API_KEY,
     baseUrl: env.JUPITER_API_URL || 'https://lite-api.jup.ag/swap/v1',
   }),
+  pods: createPods({ apiKey: env.PODS_API_KEY, baseUrl: env.PODS_API_URL || undefined, cache }),
   solana: createSolana({ cache, rpcUrl }),
 }
 const rateLimit = Number(env.RATE_LIMIT_PER_MINUTE || 90)
@@ -85,6 +87,7 @@ async function route(url) {
   if (path === '/' || path === '/health') {
     return {
       hasCoingeckoKey: Boolean(env.COINGECKO_API_KEY),
+      hasPodsKey: deps.pods.enabled,
       // "public" means no key is set and Coingecko's keyless endpoints are in use: same data, low rate limit.
       marketData: deps.coingecko.keyless ? 'public' : 'api',
       ok: true,
@@ -120,6 +123,16 @@ async function route(url) {
     const profile = query.get('profile') ?? 'steady'
     if (!Object.hasOwn(PROFILE_RISKS, profile)) throw new BadRequest('profile must be steady, balanced or bold.')
     return getYields(deps, profile)
+  }
+  if (path === '/v1/earn/transaction') {
+    // Built fresh for every request and never replayed: it carries a recent blockhash and is signed at once.
+    if (!deps.pods.enabled) throw new BadRequest('Deposits are not set up on this server.')
+    return deps.pods.transaction({
+      action: query.get('action'),
+      amount: query.get('amount'),
+      strategyId: query.get('strategy') ?? '',
+      wallet: requireAddress(query.get('wallet'), 'wallet'),
+    })
   }
   const tokenMatch = path.match(/^\/v1\/token\/([^/]+)$/)
   if (tokenMatch) {
@@ -195,6 +208,12 @@ const server = createServer(async (request, response) => {
   } catch (error) {
     if (error instanceof BadRequest) {
       return send(response, 400, { error: { code: 'bad-request', message: error.message } })
+    }
+    if (error instanceof PodsError) {
+      console.error(`pods ${error.status}: ${error.message}`)
+      return send(response, error.status === 400 ? 400 : 502, {
+        error: { code: 'pods', message: error.status === 400 ? error.message : 'The deposit service did not answer. Try again shortly.' },
+      })
     }
     if (error instanceof CoinGeckoError && (error.status === 401 || error.status === 403)) {
       console.error(error.message)
