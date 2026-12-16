@@ -3,6 +3,12 @@ const BASE_URLS = {
   pro: 'https://pro-api.coingecko.com/api/v3',
 }
 const KEY_HEADERS = { demo: 'x-cg-demo-api-key', pro: 'x-cg-pro-api-key' }
+/**
+ * Coingecko's keyless public endpoints: the same JSON, a much lower rate limit. Used only when the
+ * server has no key yet, so the app still shows a wallet instead of an error. Onchain data comes from
+ * GeckoTerminal's public API, which is what the paid /onchain routes are built on.
+ */
+const PUBLIC_URLS = { coins: 'https://api.coingecko.com/api/v3', onchain: 'https://api.geckoterminal.com/api/v2' }
 
 export class CoinGeckoError extends Error {
   constructor(message, { status, path }) {
@@ -63,9 +69,16 @@ export function pickHistoryPool(pools, mint, now = Date.now()) {
 export function createCoinGecko({ apiKey, plan = 'pro', baseUrl, cache, fetchImpl = fetch }) {
   const root = baseUrl ?? BASE_URLS[plan]
   if (!root) throw new Error(`Unknown COINGECKO_PLAN "${plan}". Use "pro" or "demo".`)
+  const keyless = !apiKey && !baseUrl
+
+  /** Pure: where a path is asked for. With a key (or a test stub) everything goes to one root. */
+  function address(path) {
+    if (!keyless) return root + path
+    return path.startsWith('/onchain/') ? PUBLIC_URLS.onchain + path.slice('/onchain'.length) : PUBLIC_URLS.coins + path
+  }
 
   async function get(path, params = {}, { ttlMs = 30_000 } = {}) {
-    const url = new URL(root + path)
+    const url = new URL(address(path))
     for (const [key, value] of Object.entries(params)) {
       if (value !== undefined && value !== null) url.searchParams.set(key, String(value))
     }
@@ -89,7 +102,7 @@ export function createCoinGecko({ apiKey, plan = 'pro', baseUrl, cache, fetchImp
   async function tokenPrices(mints) {
     const result = new Map()
     const unpriced = new Map()
-    for (const chunk of chunks(mints, plan === 'pro' ? 100 : 30)) {
+    for (const chunk of chunks(mints, plan === 'pro' && !keyless ? 100 : 30)) {
       const json = await get(
         `/onchain/simple/networks/solana/token_price/${chunk.join(',')}`,
         {
@@ -247,7 +260,7 @@ export function createCoinGecko({ apiKey, plan = 'pro', baseUrl, cache, fetchImp
     return get('/ping', {}, { ttlMs: 0 })
   }
 
-  return { coinInsights, get, ping, plan, tokenDailyCloses, tokenInfo, tokenMetadata, tokenPrices, walletPnl }
+  return { coinInsights, get, keyless, ping, plan, tokenDailyCloses, tokenInfo, tokenMetadata, tokenPrices, walletPnl }
 }
 
 function isPlanOrMissing(error) {

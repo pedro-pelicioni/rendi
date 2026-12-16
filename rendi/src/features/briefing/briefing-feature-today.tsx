@@ -168,7 +168,28 @@ function Home({ account, wallet }: { account: Account; wallet: Wallet }) {
         </Pressable>
       </View>
 
-      {briefing.isPending ? (
+      {/* The wallet's numbers need market data. Level, the free signature and today's mission do not,
+          so they stay on screen while the numbers load or when they cannot be read. */}
+      {briefing.data ? (
+        <>
+          <Worth
+            briefing={briefing.data}
+            fillDates={fills.map((fill) => fill.date)}
+            history={history.data && history.data.tracked.length > 0 ? history.data.points : undefined}
+          />
+          {briefing.isError ? (
+            <Txt tone="dim" variant="small">
+              Could not refresh just now. These are the last numbers that loaded.
+            </Txt>
+          ) : null}
+        </>
+      ) : briefing.isError ? (
+        <Notice
+          action={<GhostButton label="Try again" onPress={() => void briefing.refetch()} />}
+          text={formatError(briefing.error)}
+          title="Could not load your wallet"
+        />
+      ) : (
         <Panel>
           <Txt variant="heading">{waking ? 'Waking the server' : 'Reading your wallet'}</Txt>
           <Txt tone="muted" variant="small">
@@ -177,31 +198,21 @@ function Home({ account, wallet }: { account: Account; wallet: Wallet }) {
               : "Fetching your balances and today's prices."}
           </Txt>
         </Panel>
-      ) : briefing.isError ? (
-        <Notice
-          action={<GhostButton label="Try again" onPress={() => void briefing.refetch()} />}
-          text={formatError(briefing.error)}
-          title="Could not load your wallet"
-        />
-      ) : (
+      )}
+      <Pressable accessibilityRole="link" onPress={() => router.navigate('/base')}>
+        <Panel>
+          <XpBar floor={game.levelFloorXp} level={game.level} next={game.nextLevelXp} xp={game.xp} />
+        </Panel>
+      </Pressable>
+      <VerifyWallet account={account} wallet={wallet} />
+      <TodayMission isSeeker={Boolean(isSeeker)} />
+      {briefing.data ? (
         <>
-          <Worth
-            briefing={briefing.data}
-            fillDates={fills.map((fill) => fill.date)}
-            history={history.data && history.data.tracked.length > 0 ? history.data.points : undefined}
-          />
-          <Pressable accessibilityRole="link" onPress={() => router.navigate('/base')}>
-            <Panel>
-              <XpBar floor={game.levelFloorXp} level={game.level} next={game.nextLevelXp} xp={game.xp} />
-            </Panel>
-          </Pressable>
-          <VerifyWallet account={account} wallet={wallet} />
-          <TodayMission isSeeker={Boolean(isSeeker)} />
           <Holdings briefing={briefing.data} />
           <WhatChanged briefing={briefing.data} />
           <Attribution asOf={briefing.data.asOf} />
         </>
-      )}
+      ) : null}
 
       <GhostButton icon="time-outline" label="Activity" onPress={() => router.navigate('/activity')} />
     </Screen>

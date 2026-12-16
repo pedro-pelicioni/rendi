@@ -121,6 +121,12 @@ npm start
 
 Check it: `curl http://localhost:8788/health`
 
+Without `COINGECKO_API_KEY` the proxy still answers: it reads Coingecko's keyless public endpoints
+(GeckoTerminal for onchain data), which return the same JSON at a much lower rate limit, and `/health`
+reports `"marketData": "public"`. That keeps a fresh deploy usable; set the key for real use.
+`ANDROID_CERT_SHA256` (optional) is the release key's fingerprint, served at `/.well-known/assetlinks.json`
+together with `/icon.png`, so a wallet can show the app's icon and treat it as verified.
+
 | Route | Returns |
 | --- | --- |
 | `GET /v1/briefing?wallet=` | Wallet value, 24h change, holdings, movers, briefing text, notification text. |

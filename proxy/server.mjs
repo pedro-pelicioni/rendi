@@ -82,7 +82,14 @@ async function route(url) {
   const query = url.searchParams
 
   if (path === '/' || path === '/health') {
-    return { hasCoingeckoKey: Boolean(env.COINGECKO_API_KEY), ok: true, plan: deps.coingecko.plan, service: 'rendi-proxy' }
+    return {
+      hasCoingeckoKey: Boolean(env.COINGECKO_API_KEY),
+      // "public" means no key is set and Coingecko's keyless endpoints are in use: same data, low rate limit.
+      marketData: deps.coingecko.keyless ? 'public' : 'api',
+      ok: true,
+      plan: deps.coingecko.plan,
+      service: 'rendi-proxy',
+    }
   }
   if (path === '/v1/briefing') {
     return getBriefing(deps, requireAddress(query.get('wallet'), 'wallet'))
@@ -196,4 +203,7 @@ const server = createServer(async (request, response) => {
 const port = Number(env.PORT || 8788)
 server.listen(port, () => {
   console.log(`rendi-proxy listening on :${port} (Coingecko plan: ${deps.coingecko.plan}, key set: ${Boolean(env.COINGECKO_API_KEY)})`)
+  if (deps.coingecko.keyless) {
+    console.log('No COINGECKO_API_KEY: using the keyless public endpoints, which are heavily rate limited. Set the key.')
+  }
 })
