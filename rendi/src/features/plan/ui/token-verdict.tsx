@@ -17,7 +17,7 @@ const LOOK: Record<
 }
 
 /** For an older server that sends no headline: the same verdict in plainer words. */
-function fallback(check: TokenCheck): TokenHeadline {
+function fallback(check: Pick<TokenCheck, 'verdict'>): TokenHeadline {
   if (check.verdict === 'block') return { label: 'High risk', text: 'Rendi will not buy this token.', tone: 'danger' }
   if (check.verdict === 'warn')
     return { label: 'Be careful', text: 'Read the warnings before you choose it.', tone: 'warn' }
@@ -25,7 +25,7 @@ function fallback(check: TokenCheck): TokenHeadline {
 }
 
 /** The first thing a token check says: is this real, fake or a scam, in one line. */
-export function TokenVerdict({ check }: { check: TokenCheck }) {
+export function TokenVerdict({ check }: { check: Pick<TokenCheck, 'headline' | 'verdict'> }) {
   const headline = check.headline ?? fallback(check)
   const look = LOOK[headline.tone] ?? LOOK.neutral
   return (

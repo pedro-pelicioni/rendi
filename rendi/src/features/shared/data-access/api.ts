@@ -1,6 +1,7 @@
 import { atom } from 'nanostores'
 
 import { PROXY_URL } from '@/features/shared/data-access/config'
+import type { ProfileId, YieldRisk } from '@/features/investor/data-access/investor-profile'
 import type { TokenFlag } from '@/features/review/data-access/verdict'
 
 export interface BriefingHolding {
@@ -70,6 +71,38 @@ export interface TargetsResponse {
   attribution: string
   payWith: PayToken[]
   targets: Target[]
+}
+
+/** One place idle money can earn, ranked by the server for an investor profile. */
+export interface YieldPool {
+  apy: number
+  apyBase: number
+  apyReward: number
+  /** The token deposited: USDC, USDT, PYUSD or SOL. */
+  asset: string
+  assetMint: string
+  /** Set when Rendi can buy this as the daily buy (JitoSOL). */
+  buyMint: string | null
+  /** The market or vault name, or "Earn" and "Liquid staking". */
+  detail: string
+  id: string
+  imageUrl: string | null
+  project: string
+  risk: YieldRisk
+  /** What you hold while it earns. */
+  symbol: string
+  tvlUsd: number
+  /** The pool's page on DefiLlama. */
+  url: string
+  why: string
+}
+
+export interface Yields {
+  asOf: string
+  attribution: string
+  pick: string | null
+  pools: YieldPool[]
+  profile: ProfileId
 }
 
 export interface TokenHeadline {
@@ -220,4 +253,5 @@ export const api = {
     get<Quote>('/v1/quote', params),
   targets: () => get<TargetsResponse>('/v1/targets'),
   tokenCheck: (mint: string) => get<TokenCheck>(`/v1/token/${mint}`),
+  yields: (profile: ProfileId) => get<Yields>('/v1/yields', { profile }),
 }

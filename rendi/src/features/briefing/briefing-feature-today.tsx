@@ -9,6 +9,7 @@ import { Pressable, RefreshControl, View } from 'react-native'
 
 import { buildNotificationContent } from '@/features/briefing/data-access/briefing-notification'
 import { topMovers } from '@/features/briefing/data-access/movers'
+import { EarnCard } from '@/features/investor/ui/earn-card'
 import { notificationsAllowed, scheduleDailyBriefing } from '@/features/briefing/data-access/notifications'
 import { useBriefing, useHistory } from '@/features/briefing/data-access/use-briefing'
 import { useAppCluster } from '@/features/cluster/data-access/cluster-provider'
@@ -234,6 +235,7 @@ function Home({ account, wallet }: { account: Account; wallet: Wallet }) {
           </Txt>
         </Panel>
       )}
+      <EarnCard holdings={briefing.data?.holdings} />
       <VerifyWallet account={account} rewarded={!game.signedIn} wallet={wallet} />
       <TodayMission isSeeker={Boolean(isSeeker)} />
       {briefing.data ? (

@@ -5,7 +5,8 @@
  */
 import type { Fill } from '@/features/plan/data-access/plan-logic'
 
-export type GameEventKind = 'check-in' | 'notifications-on' | 'plan-set' | 'shield' | 'sign-in' | 'token-check'
+export type GameEventKind =
+  'check-in' | 'notifications-on' | 'plan-set' | 'profile' | 'shield' | 'sign-in' | 'token-check'
 
 export interface GameEvent {
   /** Local calendar day, YYYY-MM-DD. */
@@ -19,6 +20,7 @@ export const XP = {
   fiveDayWeek: 60,
   notificationsOn: 10,
   planSet: 30,
+  profile: 15,
   shield: 15,
   signIn: 20,
   streak30: 400,
@@ -27,7 +29,7 @@ export const XP = {
 } as const
 
 /** Kinds that count once, ever. */
-export const ONCE: readonly GameEventKind[] = ['notifications-on', 'plan-set', 'sign-in']
+export const ONCE: readonly GameEventKind[] = ['notifications-on', 'plan-set', 'profile', 'sign-in']
 /** Kinds that count a few times a day at most, so repeating an action cannot farm XP. */
 export const DAILY_CAP: Partial<Record<GameEventKind, number>> = { 'check-in': 1, shield: 1, 'token-check': 3 }
 
@@ -126,6 +128,7 @@ export function summarizeGame(fills: Fill[], events: GameEvent[]): GameState {
     { count: count('check-in'), label: 'Days you opened Rendi', xp: count('check-in') * XP.checkIn },
     { count: count('sign-in'), label: 'Wallet verified', xp: count('sign-in') * XP.signIn },
     { count: count('plan-set'), label: 'Daily buy set up', xp: count('plan-set') * XP.planSet },
+    { count: count('profile'), label: 'Investor profile taken', xp: count('profile') * XP.profile },
     {
       count: count('notifications-on'),
       label: 'Morning briefing on',

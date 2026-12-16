@@ -6,7 +6,7 @@
  * Quotes and token safety checks are never replayed: a price to sign at and a safety verdict have to
  * be fresh or fail.
  */
-const REPLAYABLE = new Set(['/v1/briefing', '/v1/history', '/v1/targets'])
+const REPLAYABLE = new Set(['/v1/briefing', '/v1/history', '/v1/targets', '/v1/yields'])
 export const REPLAY_FOR_MS = 10 * 60_000
 
 export function createLastGood({ keepMs = REPLAY_FOR_MS, maxEntries = 500, now = () => Date.now() } = {}) {

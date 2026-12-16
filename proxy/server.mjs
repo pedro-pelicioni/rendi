@@ -11,6 +11,7 @@ import { forwardRpc, MAX_RPC_BODY_BYTES, parseRpcRequest } from './src/rpc.mjs'
 import { createSolana } from './src/solana.mjs'
 import { getTokenCheck } from './src/tokencheck.mjs'
 import { isSolanaAddress, PAY_WITH, TARGETS } from './src/tokens.mjs'
+import { getYields, PROFILE_RISKS } from './src/yields.mjs'
 
 const env = process.env
 const rpcUrl = env.SOLANA_RPC_URL || 'https://api.mainnet-beta.solana.com'
@@ -114,6 +115,11 @@ async function route(url) {
         imageUrl: metadata.get(target.mint)?.imageUrl ?? null,
       })),
     }
+  }
+  if (path === '/v1/yields') {
+    const profile = query.get('profile') ?? 'steady'
+    if (!Object.hasOwn(PROFILE_RISKS, profile)) throw new BadRequest('profile must be steady, balanced or bold.')
+    return getYields(deps, profile)
   }
   const tokenMatch = path.match(/^\/v1\/token\/([^/]+)$/)
   if (tokenMatch) {

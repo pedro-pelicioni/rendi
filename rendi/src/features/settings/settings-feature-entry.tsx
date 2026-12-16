@@ -3,6 +3,9 @@ import { useMutation } from '@tanstack/react-query'
 import { type Account, useMobileWallet } from '@wallet-ui/react-native-kit'
 import Constants from 'expo-constants'
 import { useRouter } from 'expo-router'
+import { PROFILES } from '@/features/investor/data-access/investor-profile'
+import { retakeProfile, useInvestor } from '@/features/investor/data-access/investor-store'
+import { ClassEmblem } from '@/features/investor/ui/emblem'
 import { useToast } from 'heroui-native/toast'
 import type { ComponentProps } from 'react'
 import { Pressable, View } from 'react-native'
@@ -68,6 +71,8 @@ export function SettingsFeatureEntry() {
           <WalletUiConnectButton connect={wallet.connect} />
         </Panel>
       )}
+
+      <InvestorPanel />
 
       <Panel>
         <SectionTitle>Your numbers</SectionTitle>
@@ -218,5 +223,35 @@ function LinkRow({
       </View>
       <Ionicons color={color.dim} name="chevron-forward" size={18} />
     </Pressable>
+  )
+}
+
+/** The investor profile from the first open, and a way to take it again. */
+function InvestorPanel() {
+  const router = useRouter()
+  const investor = useInvestor()
+  const info = investor ? PROFILES[investor.id] : null
+  return (
+    <Panel>
+      <View style={{ alignItems: 'center', flexDirection: 'row', gap: 14 }}>
+        {investor ? <ClassEmblem profile={investor.id} size={48} /> : null}
+        <View style={{ flex: 1, gap: 2 }}>
+          <Txt variant="heading">{info ? `${info.klass} · ${info.name} profile` : 'Investor profile'}</Txt>
+          <Txt tone="muted" variant="small">
+            {info ? info.shows : 'Four questions decide which yields Rendi shows you.'}
+          </Txt>
+        </View>
+      </View>
+      <View style={{ flexDirection: 'row', gap: 10 }}>
+        <View style={{ flex: 1 }}>
+          <GhostButton icon="refresh" label={investor ? 'Retake' : 'Take it'} onPress={retakeProfile} />
+        </View>
+        {investor ? (
+          <View style={{ flex: 1 }}>
+            <GhostButton icon="trending-up" label="Earn" onPress={() => router.navigate('/earn')} />
+          </View>
+        ) : null}
+      </View>
+    </Panel>
   )
 }

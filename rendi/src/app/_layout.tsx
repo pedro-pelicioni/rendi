@@ -13,6 +13,8 @@ import { useEffect, useRef } from 'react'
 import { LogBox, View } from 'react-native'
 
 import { AppProviders } from '@/features/core/data-access/app-providers'
+import { useOnboarded } from '@/features/investor/data-access/investor-store'
+import { OnboardingFeature } from '@/features/onboarding/onboarding-feature'
 import { color } from '@/features/shared/ui/theme'
 import { useTheme } from '@/features/shell/data-access/use-theme'
 import { TabBar } from '@/features/shell/ui/tab-bar'
@@ -37,6 +39,7 @@ export default function Layout() {
     <AppProviders>
       <NotificationRouter />
       <AppTabs />
+      <FirstOpen />
     </AppProviders>
   )
 }
@@ -57,6 +60,12 @@ function NotificationRouter() {
   }, [response, router])
 
   return null
+}
+
+/** The onboarding covers the app on the first open, until the person enters it. */
+function FirstOpen() {
+  const onboarded = useOnboarded()
+  return onboarded ? null : <OnboardingFeature />
 }
 
 function AppTabs() {
