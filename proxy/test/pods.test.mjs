@@ -139,3 +139,12 @@ test('client: a Pods refusal keeps its code and reads plainly', async () => {
     return true
   })
 })
+
+test('a main-market dollar deposit stays lower risk when its rate spikes with loan demand', () => {
+  const [usdc] = podsPools([strategy({ netAPY: 0.0779 })])
+  assert.equal(usdc.risk, 'low')
+  assert.match(usdc.why, /high today/)
+  const [calm] = podsPools([strategy()])
+  assert.equal(calm.risk, 'low')
+  assert.doesNotMatch(calm.why, /high today/)
+})

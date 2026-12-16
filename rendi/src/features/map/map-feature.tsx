@@ -443,9 +443,7 @@ function RegionBody({
               </Figure>
             </View>
           ))}
-          <Txt tone="dim" variant="small">
-            A year, variable. Yields from DefiLlama and Pods.
-          </Txt>
+          <Txt tone="dim" variant="small">{`A year, variable. ${yields.data?.attribution ?? ''}`}</Txt>
         </View>
       ) : playable && yields.isLoading ? (
         <Txt tone="muted" variant="small">

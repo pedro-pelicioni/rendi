@@ -39,7 +39,7 @@ const PER_RISK = 3
 const pct = (value) => `${value.toFixed(value >= 10 ? 0 : 1)}%`
 
 /** Pure: the risk class of a pool and the plain reason for it. */
-export function classify({ apy, apyReward = 0, asset, kind }) {
+export function classify({ apy, apyReward = 0, asset, kind, market = null }) {
   if (asset === 'SOL') {
     return {
       risk: 'medium',
@@ -51,6 +51,17 @@ export function classify({ apy, apyReward = 0, asset, kind }) {
   }
   if (apyReward / apy >= 0.3) {
     return { risk: 'high', why: `${pct(apyReward)} of the ${pct(apy)} is paid in reward tokens, which can stop at any time.` }
+  }
+  // Kamino's main market lends to everyone on the same terms: a high rate there means loan demand is
+  // high today, not that a curator picked riskier borrowers, so the class does not follow the rate.
+  if (market === 'main') {
+    return {
+      risk: 'low',
+      why:
+        apy > 6
+          ? "Dollars lent on Kamino's main market, one of Solana's largest. The rate is high today because many want to borrow, and it moves with that demand."
+          : "Dollars lent on Kamino's main market, one of Solana's largest. The rate moves with demand for loans.",
+    }
   }
   if (apy > 6) {
     return { risk: 'high', why: 'A dollar yield this high comes from riskier borrowers or real-world loans, chosen by a curator.' }

@@ -115,7 +115,8 @@ export function podsPools(strategies, { maxUsd = DEFAULT_MAX_USD } = {}) {
     const tvlUsd = Number(strategy.marketData?.tvlUsd)
     if (!asset || !(apy >= 0.5) || !(tvlUsd >= MIN_TVL_USD)) continue
     pools.push({
-      ...classify({ apy, asset, kind: 'lend' }),
+      // Pods deposits into the reserves of Kamino's main market.
+      ...classify({ apy, asset, kind: 'lend', market: 'main' }),
       apy,
       apyBase: apy,
       apyReward: 0,
