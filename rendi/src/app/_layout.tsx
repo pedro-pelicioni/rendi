@@ -13,6 +13,7 @@ import { useEffect, useRef } from 'react'
 import { LogBox, View } from 'react-native'
 
 import { AppProviders } from '@/features/core/data-access/app-providers'
+import { LevelUp } from '@/features/game/ui/level-up'
 import { useOnboarded } from '@/features/investor/data-access/investor-store'
 import { OnboardingFeature } from '@/features/onboarding/onboarding-feature'
 import { color } from '@/features/shared/ui/theme'
@@ -65,7 +66,7 @@ function NotificationRouter() {
 /** The onboarding covers the app on the first open, until the person enters it. */
 function FirstOpen() {
   const onboarded = useOnboarded()
-  return onboarded ? null : <OnboardingFeature />
+  return onboarded ? <LevelUp /> : <OnboardingFeature />
 }
 
 function AppTabs() {
@@ -78,6 +79,7 @@ function AppTabs() {
       tabBar={(props) => <TabBar {...props} />}
     >
       <Tabs.Screen name="(wallet)" options={{ title: 'Home' }} />
+      <Tabs.Screen name="map" options={{ title: 'Map' }} />
       <Tabs.Screen name="plan" options={{ title: 'Missions' }} />
       <Tabs.Screen name="base" options={{ title: 'Base' }} />
       <Tabs.Screen name="settings" options={{ title: 'Profile' }} />

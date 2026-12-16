@@ -8,13 +8,14 @@ import { retakeProfile, useInvestor } from '@/features/investor/data-access/inve
 import { ClassEmblem } from '@/features/investor/ui/emblem'
 import { useToast } from 'heroui-native/toast'
 import type { ComponentProps } from 'react'
-import { Pressable, View } from 'react-native'
+import { Pressable, Switch, View } from 'react-native'
 
 import { buildNotificationContent } from '@/features/briefing/data-access/briefing-notification'
 import { requestNotifications, sendBriefingNow } from '@/features/briefing/data-access/notifications'
 import { useGame } from '@/features/game/data-access/game-store'
 import { $fills, $plan, lastWallet } from '@/features/plan/data-access/plan-store'
 import { api } from '@/features/shared/data-access/api'
+import { play, setSoundOn, useSoundOn } from '@/features/shared/data-access/sound'
 import {
   Attribution,
   Divider,
@@ -103,6 +104,8 @@ export function SettingsFeatureEntry() {
           </Txt>
         ) : null}
       </Panel>
+
+      <SoundPanel />
 
       <Panel style={{ gap: 0, paddingVertical: 4 }}>
         <LinkRow
@@ -251,6 +254,33 @@ function InvestorPanel() {
             <GhostButton icon="trending-up" label="Earn" onPress={() => router.navigate('/earn')} />
           </View>
         ) : null}
+      </View>
+    </Panel>
+  )
+}
+
+/** The 8-bit effects: on by default, never over the person's own music, and off for good with one switch. */
+function SoundPanel() {
+  const on = useSoundOn()
+  return (
+    <Panel>
+      <View style={{ alignItems: 'center', flexDirection: 'row', gap: 12 }}>
+        <View style={{ flex: 1, gap: 4 }}>
+          <Txt variant="heading">Game sounds</Txt>
+          <Txt tone="muted" variant="small">
+            Coins, the shield and level ups. Quiet when the phone is on silent.
+          </Txt>
+        </View>
+        <Switch
+          accessibilityLabel="Game sounds"
+          onValueChange={(next) => {
+            setSoundOn(next)
+            if (next) play('coin')
+          }}
+          thumbColor={on ? color.accent : color.muted}
+          trackColor={{ false: color.line, true: color.accentWash }}
+          value={on}
+        />
       </View>
     </Panel>
   )

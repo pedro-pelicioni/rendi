@@ -7,7 +7,6 @@ import * as Haptics from 'expo-haptics'
 import { useLocalSearchParams, useRouter } from 'expo-router'
 import { useEffect, useState } from 'react'
 import { View } from 'react-native'
-import Animated, { FadeInDown } from 'react-native-reanimated'
 
 import { useBriefing } from '@/features/briefing/data-access/use-briefing'
 import { useAppCluster } from '@/features/cluster/data-access/cluster-provider'
@@ -33,7 +32,6 @@ import { SOL_MINT } from '@/features/shared/data-access/config'
 import { formatAmount, formatUsd } from '@/features/shared/data-access/format'
 import {
   Attribution,
-  CheckRow,
   Divider,
   Field,
   Figure,
@@ -51,6 +49,8 @@ import {
 import { color } from '@/features/shared/ui/theme'
 import { WalletUiConnectButton } from '@/features/wallet/ui/wallet-ui-connect-button'
 import { formatError } from '@/features/wallet/util/format-error'
+import { ShieldBattle } from '@/features/review/ui/shield-battle'
+import { play } from '@/features/shared/data-access/sound'
 
 /** The transaction carries a blockhash that expires in about a minute, so the review stays fresh. */
 const REFRESH_MS = 25_000
@@ -208,6 +208,7 @@ function DepositInto({
     },
     onSuccess: () => {
       void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => undefined)
+      play('quest')
     },
   })
 
@@ -453,18 +454,8 @@ function DepositInto({
             </Txt>
           </Panel>
 
-          <Panel tone={blocked ? 'danger' : 'plain'}>
-            <SectionTitle>Checks</SectionTitle>
-            {data.verdict.checks.map((check, index) => (
-              <Animated.View
-                entering={FadeInDown.delay(index * 130).duration(240)}
-                key={`${check.title}-${check.detail}`}
-              >
-                <CheckRow detail={check.detail} level={check.level} title={check.title} />
-              </Animated.View>
-            ))}
-            <Attribution asOf={data.built.asOf} />
-          </Panel>
+          <ShieldBattle blocked={blocked} checks={data.verdict.checks} foe={`${pool.project} deposit`} />
+          <Attribution asOf={data.built.asOf} />
 
           {sign.isError ? <Notice text={formatError(sign.error)} title="Not signed" /> : null}
 

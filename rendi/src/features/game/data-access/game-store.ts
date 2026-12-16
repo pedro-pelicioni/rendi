@@ -4,6 +4,7 @@ import { atom, computed } from 'nanostores'
 import { canLog, type GameEvent, type GameEventKind, summarizeGame } from '@/features/game/data-access/game-logic'
 import { dateKey } from '@/features/plan/data-access/plan-logic'
 import { $fills } from '@/features/plan/data-access/plan-store'
+import { play } from '@/features/shared/data-access/sound'
 import { readJson, writeJson } from '@/features/shared/data-access/storage'
 
 const KEY = 'game-events'
@@ -22,6 +23,8 @@ export function logEvent(kind: GameEventKind, now: Date = new Date()) {
   const next = [...events, { day, kind }].slice(-MAX_EVENTS)
   writeJson(KEY, next)
   $events.set(next)
+  // XP earned rings a coin; the shield has its own sound in the battle.
+  if (kind !== 'shield') play('coin')
   return true
 }
 

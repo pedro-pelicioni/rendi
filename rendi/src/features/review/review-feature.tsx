@@ -7,7 +7,6 @@ import * as Haptics from 'expo-haptics'
 import { useRouter } from 'expo-router'
 import { useEffect } from 'react'
 import { View } from 'react-native'
-import Animated, { FadeInDown } from 'react-native-reanimated'
 
 import { useBriefing } from '@/features/briefing/data-access/use-briefing'
 import { useAppCluster } from '@/features/cluster/data-access/cluster-provider'
@@ -28,7 +27,6 @@ import { SOL_MINT } from '@/features/shared/data-access/config'
 import { formatAmount, formatPrice, formatUsd } from '@/features/shared/data-access/format'
 import {
   Attribution,
-  CheckRow,
   Divider,
   Figure,
   GhostButton,
@@ -44,6 +42,8 @@ import { color } from '@/features/shared/ui/theme'
 import { useHasSeekerGenesisToken } from '@/features/wallet/data-access/use-has-seeker-genesis-token'
 import { WalletUiConnectButton } from '@/features/wallet/ui/wallet-ui-connect-button'
 import { formatError } from '@/features/wallet/util/format-error'
+import { ShieldBattle } from '@/features/review/ui/shield-battle'
+import { play } from '@/features/shared/data-access/sound'
 
 /** A Jupiter transaction carries a blockhash that expires in about a minute, so the review stays fresh. */
 const REFRESH_MS = 25_000
@@ -151,6 +151,7 @@ function ReviewBuy({
     },
     onSuccess: () => {
       void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => undefined)
+      play('quest')
     },
   })
 
@@ -318,16 +319,8 @@ function ReviewBuy({
             </Txt>
           </Panel>
 
-          <Panel tone={blocked ? 'danger' : 'plain'}>
-            <SectionTitle>Checks</SectionTitle>
-            {data.verdict.checks.map((check, index) => (
-              <Animated.View
-                entering={FadeInDown.delay(index * 130).duration(240)}
-                key={`${check.title}-${check.detail}`}
-              >
-                <CheckRow detail={check.detail} level={check.level} title={check.title} />
-              </Animated.View>
-            ))}
+          <ShieldBattle blocked={blocked} checks={data.verdict.checks} foe={`${plan.buySymbol} swap`} />
+          <Panel>
             {data.verdict.costUsd !== null && data.verdict.received > 0 ? (
               <Txt tone="muted" variant="small">
                 {`${plan.buySymbol} is ${formatPrice(data.quote.output.priceUsd)} on the market. You pay ${formatUsd(data.verdict.paidUsd)} and receive ${formatUsd(data.verdict.receivedUsd)} worth.`}

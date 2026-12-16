@@ -87,7 +87,8 @@
           ]
         }
       ],
-      "./plugins/with-release-signing.js"
+      "./plugins/with-release-signing.js",
+      ["expo-audio", { "enableBackgroundPlayback": false, "recordAudioAndroid": false }]
     ],
     "scheme": "rendi",
     "slug": "rendi",

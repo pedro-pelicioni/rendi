@@ -14,6 +14,7 @@ type IconName = ComponentProps<typeof Ionicons>['name']
 const TABS: Record<string, { icon: IconName; iconOn: IconName; label: string }> = {
   '(wallet)': { icon: 'grid-outline', iconOn: 'grid', label: 'Home' },
   base: { icon: 'cube-outline', iconOn: 'cube', label: 'Base' },
+  map: { icon: 'map-outline', iconOn: 'map', label: 'Map' },
   plan: { icon: 'flag-outline', iconOn: 'flag', label: 'Missions' },
   settings: { icon: 'person-outline', iconOn: 'person', label: 'Profile' },
 }

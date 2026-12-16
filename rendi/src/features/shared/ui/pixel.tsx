@@ -9,6 +9,7 @@ import { Pressable, type StyleProp, Text, type TextStyle, View, type ViewStyle }
 import { useReducedMotion } from 'react-native-reanimated'
 
 import { color, font } from '@/features/shared/ui/theme'
+import { play } from '@/features/shared/data-access/sound'
 
 const EDGE = 3
 const CORNERS: ViewStyle[] = [
@@ -108,6 +109,7 @@ export function PixelButton({
       disabled={disabled}
       onPress={() => {
         void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => undefined)
+        play('blip')
         onPress?.()
       }}
       style={{ paddingBottom: depth, paddingRight: depth }}
