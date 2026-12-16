@@ -1,6 +1,5 @@
-import Ionicons from '@expo/vector-icons/Ionicons'
-import { useMutation } from '@tanstack/react-query'
 import { useMobileWallet } from '@wallet-ui/react-native-kit'
+import { useLocalSearchParams, useRouter } from 'expo-router'
 import { useToast } from 'heroui-native/toast'
 import { useState } from 'react'
 import { Pressable, StyleSheet, View } from 'react-native'
@@ -13,36 +12,31 @@ import {
   scheduleDailyBriefing,
 } from '@/features/briefing/data-access/notifications'
 import { useBriefing, useTargets } from '@/features/briefing/data-access/use-briefing'
-import { weeklyMissions, XP } from '@/features/game/data-access/game-logic'
-import { logEvent, useGameEvents } from '@/features/game/data-access/game-store'
+import { XP } from '@/features/game/data-access/game-logic'
+import { logEvent } from '@/features/game/data-access/game-store'
 import { computeStreak, type Plan, summarizeFills } from '@/features/plan/data-access/plan-logic'
 import { savePlan, useFills, usePlan } from '@/features/plan/data-access/plan-store'
-import { TokenVerdict } from '@/features/plan/ui/token-verdict'
-import { flagTitle } from '@/features/review/data-access/verdict'
-import { api, type Target, type TokenCheck } from '@/features/shared/data-access/api'
+import type { Target } from '@/features/shared/data-access/api'
 import { SOL_MINT, USDC_MINT } from '@/features/shared/data-access/config'
 import { formatAmount, formatPrice, formatSignedPct, formatTime, formatUsd } from '@/features/shared/data-access/format'
 import {
   Attribution,
   ChangeText,
-  CheckRow,
   Divider,
-  Field,
   Figure,
   GhostButton,
-  Meter,
   Notice,
   Panel,
   Pill,
   PrimaryButton,
   Screen,
-  ScreenTitle,
   SectionTitle,
   Tag,
   TokenAvatar,
   Txt,
 } from '@/features/shared/ui/kit'
-import { color } from '@/features/shared/ui/theme'
+import { PixelButton } from '@/features/shared/ui/pixel'
+import { color, EDGE } from '@/features/shared/ui/theme'
 import { useHasSeekerGenesisToken } from '@/features/wallet/data-access/use-has-seeker-genesis-token'
 import { formatError } from '@/features/wallet/util/format-error'
 
@@ -56,13 +50,16 @@ interface Choice {
   symbol: string
 }
 
+/** Forge Hills: the daily buy. One token, one small amount, once a day, signed by you. */
 export function PlanFeature() {
+  const router = useRouter()
+  // The Radar can hand over a token it just checked.
+  const picked = useLocalSearchParams<{ mint?: string; name?: string; symbol?: string }>()
   const { toast } = useToast()
   const wallet = useMobileWallet()
   const address = wallet.account?.address
   const saved = usePlan()
   const fills = useFills()
-  const events = useGameEvents()
   const targets = useTargets()
   const briefing = useBriefing(address)
   const seeker = useHasSeekerGenesisToken((address ?? SOL_MINT) as Parameters<typeof useHasSeekerGenesisToken>[0])
@@ -70,20 +67,14 @@ export function PlanFeature() {
 
   const [payMint, setPayMint] = useState(saved?.payMint ?? USDC_MINT)
   const [buy, setBuy] = useState<Choice | null>(
-    saved ? { mint: saved.buyMint, name: saved.buyName, symbol: saved.buySymbol } : null,
+    picked.mint
+      ? { mint: picked.mint, name: picked.name ?? 'Token', symbol: picked.symbol ?? 'TOKEN' }
+      : saved
+        ? { mint: saved.buyMint, name: saved.buyName, symbol: saved.buySymbol }
+        : null,
   )
   const [amountUsd, setAmountUsd] = useState(saved?.amountUsd ?? 5)
   const [hour, setHour] = useState(saved?.hour ?? 8)
-  const [customMint, setCustomMint] = useState('')
-  const [checked, setChecked] = useState<TokenCheck | null>(null)
-
-  const check = useMutation({
-    mutationFn: (mint: string) => api.tokenCheck(mint),
-    onSuccess: (result) => {
-      setChecked(result)
-      logEvent('token-check')
-    },
-  })
 
   const payOptions = targets.data?.payWith ?? [
     { decimals: 6, mint: USDC_MINT, name: 'USD Coin', symbol: 'USDC' },
@@ -140,48 +131,23 @@ export function PlanFeature() {
       : null
   const summary = saved ? summarizeFills(fills, saved.buyMint, currentPrice) : null
   const streak = computeStreak(fills, new Date(), { graceDay: isSeeker })
-  const missions = weeklyMissions(fills, events, new Date())
+  const fromRadar = buy && !(targets.data?.targets ?? []).some((target) => target.mint === buy.mint)
 
   return (
-    <Screen inset keyboardShouldPersistTaps="handled">
-      <ScreenTitle
-        right={streak > 0 ? <Tag label={`${streak}-day streak`} tone="accent" /> : undefined}
-        title="Missions"
-      />
-
-      <Panel>
-        <SectionTitle>This week</SectionTitle>
-        {missions.map((mission, index) => (
-          <View key={mission.id} style={{ gap: 14 }}>
-            {index > 0 ? <Divider /> : null}
-            <View style={{ gap: 8 }}>
-              <View style={{ alignItems: 'center', flexDirection: 'row', gap: 8 }}>
-                {mission.done ? <Ionicons color={color.up} name="checkmark-circle" size={18} /> : null}
-                <Txt style={{ flex: 1 }} variant="heading">
-                  {mission.title}
-                </Txt>
-                <Figure size="sm" tone={mission.done ? 'muted' : 'accent'}>
-                  {mission.reward}
-                </Figure>
-              </View>
-              <Txt tone="muted" variant="small">
-                {mission.text}
-              </Txt>
-              <View style={{ alignItems: 'center', flexDirection: 'row', gap: 12 }}>
-                <View style={{ flex: 1 }}>
-                  <Meter height={4} tone={mission.done ? 'up' : 'accent'} value={mission.progress / mission.goal} />
-                </View>
-                <Figure size="sm" tone="muted">{`${mission.progress} / ${mission.goal}`}</Figure>
-              </View>
-            </View>
-          </View>
-        ))}
-        {isSeeker ? (
-          <Txt tone="dim" variant="small">
-            Seeker perk: one missed day a week does not break your streak.
-          </Txt>
-        ) : null}
-      </Panel>
+    <Screen keyboardShouldPersistTaps="handled">
+      <View style={{ alignItems: 'center', flexDirection: 'row', gap: 10 }}>
+        <Txt style={{ flex: 1 }} tone="soft">
+          {saved?.enabled
+            ? 'The forge is lit. Change the token, the amount or the time whenever you like.'
+            : 'Pick a token and a small amount. Each morning the buy is ready, and you sign it yourself.'}
+        </Txt>
+        {streak > 0 ? <Tag label={`${streak} ${streak === 1 ? 'day' : 'days'} in a row`} tone="accent" /> : null}
+      </View>
+      {isSeeker ? (
+        <Txt tone="dim" variant="small">
+          Seeker perk: one missed day a week does not break your streak.
+        </Txt>
+      ) : null}
 
       {saved && summary ? (
         <Panel>
@@ -200,12 +166,15 @@ export function PlanFeature() {
         </Panel>
       ) : null}
 
-      <View style={{ gap: 4, paddingTop: 8 }}>
-        <Txt variant="title">Your daily buy</Txt>
-        <Txt tone="muted" variant="small">
-          One token, one small amount, once a day. You approve each buy in your own wallet.
-        </Txt>
-      </View>
+      <SectionTitle>Token</SectionTitle>
+      {fromRadar && buy ? (
+        <Panel tone="accent">
+          <Txt variant="heading">{`${buy.symbol}, from the Radar`}</Txt>
+          <Txt tone="muted" variant="small">
+            {buy.name}
+          </Txt>
+        </Panel>
+      ) : null}
 
       <Panel style={{ gap: 0, paddingVertical: 6 }}>
         {targets.isPending ? (
@@ -250,58 +219,12 @@ export function PlanFeature() {
       </Panel>
       {targets.data ? <Attribution /> : null}
 
-      <Panel>
-        <View style={{ gap: 4 }}>
-          <Txt variant="heading">Or any other token</Txt>
-          <Txt tone="muted" variant="small">
-            Paste a Solana token address. Rendi checks its liquidity, holders and price with CoinGecko before you can
-            pick it.
-          </Txt>
-        </View>
-        <Field
-          onChangeText={(text) => {
-            setCustomMint(text.trim())
-            setChecked(null)
-          }}
-          placeholder="Token address"
-          value={customMint}
-        />
-        <GhostButton
-          disabled={customMint.length < 32 || check.isPending}
-          label={check.isPending ? 'Checking…' : 'Check token'}
-          onPress={() => check.mutate(customMint)}
-        />
-        {check.isError ? <Notice text={formatError(check.error)} title="Could not check it" /> : null}
-        {checked ? (
-          <View style={{ gap: 14 }}>
-            <Divider />
-            <TokenVerdict check={checked} />
-            <View style={{ gap: 2 }}>
-              <View style={{ alignItems: 'baseline', flexDirection: 'row', justifyContent: 'space-between' }}>
-                <Txt variant="title">{checked.symbol ?? 'Unknown token'}</Txt>
-                {checked.priceUsd ? <Figure>{formatPrice(checked.priceUsd)}</Figure> : null}
-              </View>
-              <Txt numberOfLines={1} tone="muted" variant="small">
-                {`${checked.name ?? 'No name'} · ${checked.mint.slice(0, 4)}…${checked.mint.slice(-4)}`}
-              </Txt>
-            </View>
-            {checked.flags.map((flag) => (
-              <CheckRow detail={flag.text} key={flag.code} level={flag.level} title={flagTitle(flag)} />
-            ))}
-            {checked.verdict === 'block' ? (
-              <Notice text="Rendi will not set up a daily buy for this token." title="Refused" />
-            ) : (
-              <GhostButton
-                label={buy?.mint === checked.mint ? 'Chosen' : `Choose ${checked.symbol ?? 'this token'}`}
-                onPress={() =>
-                  setBuy({ mint: checked.mint, name: checked.name ?? 'Token', symbol: checked.symbol ?? 'TOKEN' })
-                }
-              />
-            )}
-            <Attribution />
-          </View>
-        ) : null}
-      </Panel>
+      <PixelButton
+        label="Check another token at the Radar"
+        onPress={() => router.navigate('/radar')}
+        size="sm"
+        tone="plain"
+      />
 
       <Panel>
         <SectionTitle>Amount a day</SectionTitle>
@@ -342,7 +265,7 @@ export function PlanFeature() {
       <View style={{ gap: 12 }}>
         <Txt tone={buy ? 'soft' : 'muted'} variant="small">
           {!buy
-            ? 'Choose a token above.'
+            ? 'Choose a token above, or check another one at the Radar.'
             : buy.mint === payMint
               ? 'Pick a token different from the one you pay with.'
               : `${formatUsd(amountUsd)} of ${buy.symbol} a day, paid with ${paySymbol}. Rendi never holds your keys or your funds.`}
@@ -364,13 +287,12 @@ const styles = StyleSheet.create({
   radio: {
     alignItems: 'center',
     borderColor: color.dim,
-    borderRadius: 10,
-    borderWidth: 1.5,
+    borderWidth: EDGE,
     height: 20,
     justifyContent: 'center',
     width: 20,
   },
-  radioDot: { backgroundColor: color.accent, borderRadius: 5, height: 10, width: 10 },
+  radioDot: { backgroundColor: color.accent, height: 10, width: 10 },
   radioOn: { borderColor: color.accent },
   tokenRow: { alignItems: 'center', flexDirection: 'row', gap: 12, minHeight: 64, paddingVertical: 10 },
 })

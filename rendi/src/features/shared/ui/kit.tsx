@@ -1,6 +1,7 @@
 /**
- * Rendi's own components. One look everywhere: black field, hairline panels, white type,
- * numbers in a monospaced face, and orange only where the user is meant to act or has earned something.
+ * Rendi's own components. One look everywhere, drawn like a game window: black field, square frames with the
+ * corner pixels cut, words in the pixel face for titles and buttons, numbers in a monospaced face, and orange
+ * only where the user is meant to act or has earned something.
  */
 import Ionicons from '@expo/vector-icons/Ionicons'
 import * as Haptics from 'expo-haptics'
@@ -28,7 +29,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import type { Level } from '@/features/review/data-access/verdict'
 import { COINGECKO_ATTRIBUTION_URL } from '@/features/shared/data-access/config'
 import { formatSignedPct } from '@/features/shared/data-access/format'
-import { color, font, radius } from '@/features/shared/ui/theme'
+import { PixelButton } from '@/features/shared/ui/pixel'
+import { color, EDGE, font, radius } from '@/features/shared/ui/theme'
 
 export type Tone = 'accent' | 'dim' | 'down' | 'muted' | 'soft' | 'text' | 'up' | 'warn'
 
@@ -110,9 +112,12 @@ export function Screen({
 export function ScreenTitle({ right, title }: { right?: ReactNode; title: string }) {
   return (
     <View style={styles.screenTitle}>
-      <Txt accessibilityRole="header" style={{ flex: 1 }} variant="display">
+      <Text
+        accessibilityRole="header"
+        style={{ color: color.text, flex: 1, fontFamily: font.pixel, fontSize: 28, lineHeight: 34 }}
+      >
         {title}
-      </Txt>
+      </Text>
       {right}
     </View>
   )
@@ -128,8 +133,27 @@ export function Panel({
       style={[styles.panel, tone === 'accent' && styles.panelAccent, tone === 'danger' && styles.panelDanger, style]}
     >
       {children}
+      <Corners />
     </View>
   )
+}
+
+const CORNERS: ViewStyle[] = [
+  { left: -EDGE, top: -EDGE },
+  { right: -EDGE, top: -EDGE },
+  { bottom: -EDGE, left: -EDGE },
+  { bottom: -EDGE, right: -EDGE },
+]
+
+/** The corner pixels of a frame, cut away so it reads as drawn in blocks. */
+export function Corners() {
+  return CORNERS.map((corner, index) => (
+    <View
+      key={index}
+      pointerEvents="none"
+      style={[{ backgroundColor: color.bg, height: EDGE, position: 'absolute', width: EDGE }, corner]}
+    />
+  ))
 }
 
 export function Divider() {
@@ -172,28 +196,7 @@ export function PrimaryButton({
   label: string
   onPress?: () => void
 }) {
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityState={{ disabled }}
-      disabled={disabled}
-      onPress={() => {
-        tap()
-        onPress?.()
-      }}
-      style={({ pressed }) => [
-        styles.button,
-        styles.buttonPrimary,
-        disabled && styles.buttonOff,
-        pressed && styles.pressed,
-      ]}
-    >
-      <Text style={[styles.buttonLabel, { color: disabled ? color.muted : color.accentInk }]}>{label}</Text>
-      {hint ? (
-        <Text style={[styles.buttonHint, { color: disabled ? color.dim : color.accentInk, opacity: 0.7 }]}>{hint}</Text>
-      ) : null}
-    </Pressable>
-  )
+  return <PixelButton disabled={disabled} hint={hint} label={label} onPress={onPress} />
 }
 
 export function GhostButton({
@@ -217,11 +220,14 @@ export function GhostButton({
       accessibilityRole="button"
       accessibilityState={{ disabled }}
       disabled={disabled}
-      onPress={onPress}
+      onPress={() => {
+        tap()
+        onPress?.()
+      }}
       style={({ pressed }) => [styles.button, styles.buttonGhost, pressed && styles.pressed]}
     >
       {icon ? <Ionicons color={ink} name={icon} size={17} /> : null}
-      <Text style={[styles.buttonLabel, { color: ink }]}>{label}</Text>
+      <Text style={[styles.buttonLabel, { color: ink, fontFamily: font.pixel, fontSize: 17 }]}>{label}</Text>
       {hint ? <Text style={[styles.buttonHint, { color: disabled ? color.dim : color.accent }]}>{hint}</Text> : null}
     </Pressable>
   )
@@ -292,11 +298,10 @@ export function Meter({ height = 6, tone = 'accent', value }: { height?: number;
     Animated.timing(fill, { duration: 500, toValue: clamped, useNativeDriver: false }).start()
   }, [clamped, fill])
   return (
-    <View style={[styles.meter, { borderRadius: height / 2, height }]}>
+    <View style={[styles.meter, { height }]}>
       <Animated.View
         style={{
           backgroundColor: TONE[tone],
-          borderRadius: height / 2,
           height,
           width: fill.interpolate({ inputRange: [0, 1], outputRange: ['0%', '100%'] }),
         }}
@@ -493,18 +498,16 @@ const styles = StyleSheet.create({
     minHeight: 52,
     paddingHorizontal: 18,
   },
-  buttonGhost: { borderColor: color.line, borderWidth: 1 },
+  buttonGhost: { borderColor: color.line, borderWidth: EDGE },
   buttonHint: { fontFamily: font.mono, fontSize: 13 },
   buttonLabel: { fontFamily: font.medium, fontSize: 16 },
-  buttonOff: { backgroundColor: color.surfaceHigh },
-  buttonPrimary: { backgroundColor: color.accent },
   checkRow: { flexDirection: 'row', gap: 12 },
   divider: { backgroundColor: color.lineSoft, height: 1 },
   field: {
     backgroundColor: color.bg,
     borderColor: color.line,
     borderRadius: radius.control,
-    borderWidth: 1,
+    borderWidth: EDGE,
     color: color.text,
     fontFamily: font.mono,
     fontSize: 14,
@@ -514,14 +517,13 @@ const styles = StyleSheet.create({
   levelChip: {
     alignItems: 'center',
     borderColor: color.accent,
-    borderRadius: radius.pill,
-    borderWidth: 1,
+    borderWidth: EDGE,
     flexDirection: 'row',
     gap: 6,
     paddingHorizontal: 12,
     paddingVertical: 6,
   },
-  levelChipLabel: { color: color.accent, fontFamily: font.pixelRegular, fontSize: 14 },
+  levelChipLabel: { color: color.accent, fontFamily: font.pixel, fontSize: 14 },
   levelChipNumber: { color: color.accent, fontFamily: font.monoMedium, fontSize: 15 },
   meter: { backgroundColor: color.line, overflow: 'hidden' },
   notice: { borderLeftWidth: 2, gap: 6, paddingLeft: 14, paddingVertical: 2 },
@@ -529,16 +531,15 @@ const styles = StyleSheet.create({
     backgroundColor: color.surface,
     borderColor: color.line,
     borderRadius: radius.card,
-    borderWidth: 1,
+    borderWidth: EDGE,
     gap: 14,
-    padding: 18,
+    padding: 16,
   },
-  panelAccent: { backgroundColor: color.accentWash, borderColor: '#5C3410' },
+  panelAccent: { backgroundColor: color.accentWash, borderColor: color.accent },
   panelDanger: { borderColor: '#5A2622' },
   pill: {
     borderColor: color.line,
-    borderRadius: radius.pill,
-    borderWidth: 1,
+    borderWidth: EDGE,
     minHeight: 40,
     justifyContent: 'center',
     paddingHorizontal: 16,
@@ -552,8 +553,8 @@ const styles = StyleSheet.create({
   screenContent: { gap: 20, paddingBottom: 36, paddingHorizontal: 20 },
   screenTitle: { alignItems: 'center', flexDirection: 'row', gap: 12 },
   sectionTitle: { alignItems: 'center', flexDirection: 'row', gap: 12 },
-  shareFill: { backgroundColor: color.dim, borderRadius: 1.5, height: 3 },
-  shareTrack: { backgroundColor: color.lineSoft, borderRadius: 1.5, height: 3, overflow: 'hidden' },
-  tag: { borderRadius: radius.pill, borderWidth: 1, paddingHorizontal: 9, paddingVertical: 3 },
+  shareFill: { backgroundColor: color.dim, height: 3 },
+  shareTrack: { backgroundColor: color.lineSoft, height: 3, overflow: 'hidden' },
+  tag: { borderWidth: 1, paddingHorizontal: 8, paddingVertical: 2 },
   tagLabel: { fontFamily: font.medium, fontSize: 12 },
 })

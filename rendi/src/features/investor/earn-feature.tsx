@@ -125,7 +125,7 @@ export function EarnFeature() {
                 <Divider />
                 <PoolRow
                   deposited={pool.deposit ? depositedIn(deposits, pool.deposit.strategyId) : 0}
-                  onBuy={pool.buyMint ? () => router.navigate('/plan') : undefined}
+                  onBuy={pool.buyMint ? () => router.navigate('/forge') : undefined}
                   onDeposit={
                     pool.deposit && account
                       ? () => router.navigate({ params: { pool: pool.id }, pathname: '/deposit' })
@@ -240,8 +240,7 @@ function PoolRow({
 const styles = StyleSheet.create({
   deposit: {
     borderColor: color.accent,
-    borderRadius: 999,
-    borderWidth: 1,
+    borderWidth: 2,
     paddingHorizontal: 12,
     paddingVertical: 4,
   },

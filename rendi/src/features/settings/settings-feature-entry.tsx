@@ -8,31 +8,23 @@ import { retakeProfile, useInvestor } from '@/features/investor/data-access/inve
 import { ClassEmblem } from '@/features/investor/ui/emblem'
 import { useToast } from 'heroui-native/toast'
 import type { ComponentProps } from 'react'
-import { Pressable, Switch, View } from 'react-native'
+import { useState } from 'react'
+import { Platform, Pressable, Switch, View } from 'react-native'
 
 import { buildNotificationContent } from '@/features/briefing/data-access/briefing-notification'
 import { requestNotifications, sendBriefingNow } from '@/features/briefing/data-access/notifications'
 import { useGame } from '@/features/game/data-access/game-store'
+import { useRen } from '@/features/game/data-access/use-ren'
+import { RenSheet } from '@/features/game/ui/ren'
 import { $fills, $plan, lastWallet } from '@/features/plan/data-access/plan-store'
 import { api } from '@/features/shared/data-access/api'
 import { play, setSoundOn, useSoundOn } from '@/features/shared/data-access/sound'
-import {
-  Attribution,
-  Divider,
-  Figure,
-  GhostButton,
-  Notice,
-  Panel,
-  Screen,
-  ScreenTitle,
-  SectionTitle,
-  Tag,
-  Txt,
-} from '@/features/shared/ui/kit'
+import { SOL_MINT } from '@/features/shared/data-access/config'
+import { Attribution, Divider, Figure, GhostButton, Notice, Panel, Screen, Tag, Txt } from '@/features/shared/ui/kit'
 import { color } from '@/features/shared/ui/theme'
 import { useSignedInAt } from '@/features/wallet/data-access/sign-in-store'
 import { useSkrName } from '@/features/wallet/data-access/use-skr-name'
-import { updateWidgets } from '@/features/widgets/update-widgets'
+import { pinRenWidget, updateWidgets } from '@/features/widgets/update-widgets'
 import { clearWalletForWidget } from '@/features/widgets/widget-data'
 import { useHasSeekerGenesisToken } from '@/features/wallet/data-access/use-has-seeker-genesis-token'
 import { WalletUiConnectButton } from '@/features/wallet/ui/wallet-ui-connect-button'
@@ -44,6 +36,9 @@ export function SettingsFeatureEntry() {
   const router = useRouter()
   const wallet = useMobileWallet()
   const game = useGame()
+  const address = wallet.account?.address
+  const seeker = useHasSeekerGenesisToken((address ?? SOL_MINT) as Parameters<typeof useHasSeekerGenesisToken>[0])
+  const ren = useRen(Boolean(address && seeker.data))
   const appName = Constants.expoConfig?.name ?? 'Rendi'
 
   // Sends the real morning briefing right now, so nobody has to wait until tomorrow to see it.
@@ -59,8 +54,9 @@ export function SettingsFeatureEntry() {
   })
 
   return (
-    <Screen inset>
-      <ScreenTitle title="Profile" />
+    <Screen>
+      <RenSheet game={game} ren={ren} />
+      <WidgetButton />
 
       {wallet.account ? (
         <WalletPanel account={wallet.account} disconnect={wallet.disconnect} level={game.level} />
@@ -76,19 +72,10 @@ export function SettingsFeatureEntry() {
       <InvestorPanel />
 
       <Panel>
-        <SectionTitle>Your numbers</SectionTitle>
-        <View style={{ flexDirection: 'row' }}>
-          <Stat label="buys signed" value={game.buys} />
-          <Stat label="best streak" value={game.best} />
-          <Stat label="refused by the shield" value={game.shields} />
-        </View>
-      </Panel>
-
-      <Panel>
         <View style={{ gap: 4 }}>
           <Txt variant="heading">Morning briefing</Txt>
           <Txt tone="muted" variant="small">
-            Rendi sends it every day at the time you chose in Missions. Send one now to see what it looks like.
+            Ren sends it every morning at the time you chose in the Forge. Send one now to see what it looks like.
           </Txt>
         </View>
         <GhostButton
@@ -110,14 +97,14 @@ export function SettingsFeatureEntry() {
       <Panel style={{ gap: 0, paddingVertical: 4 }}>
         <LinkRow
           icon="server-outline"
-          onPress={() => router.navigate('/settings/cluster')}
+          onPress={() => router.navigate('/cluster')}
           text="Which Solana network the app reads and signs on."
           title="Cluster"
         />
         <Divider />
         <LinkRow
           icon="construct-outline"
-          onPress={() => router.navigate('/settings/wallet-tools')}
+          onPress={() => router.navigate('/wallet-tools')}
           text="Sign a message or sign in with your wallet."
           title="Wallet tools"
         />
@@ -186,17 +173,6 @@ function WalletPanel({
   )
 }
 
-function Stat({ label, value }: { label: string; value: number }) {
-  return (
-    <View style={{ flex: 1, gap: 2 }}>
-      <Figure size="lg">{value}</Figure>
-      <Txt tone="muted" variant="small">
-        {label}
-      </Txt>
-    </View>
-  )
-}
-
 function LinkRow({
   icon,
   onPress,
@@ -251,7 +227,7 @@ function InvestorPanel() {
         </View>
         {investor ? (
           <View style={{ flex: 1 }}>
-            <GhostButton icon="trending-up" label="Earn" onPress={() => router.navigate('/earn')} />
+            <GhostButton icon="trending-up" label="Markets" onPress={() => router.navigate('/earn')} />
           </View>
         ) : null}
       </View>
@@ -283,5 +259,25 @@ function SoundPanel() {
         />
       </View>
     </Panel>
+  )
+}
+
+/** Ren on the phone's home screen: Android asks the launcher to place the widget. */
+function WidgetButton() {
+  const [help, setHelp] = useState(false)
+  if (Platform.OS !== 'android') return null
+  return (
+    <View style={{ gap: 8 }}>
+      <GhostButton
+        icon="apps-outline"
+        label="Put Ren on your home screen"
+        onPress={() => void pinRenWidget().then((asked) => setHelp(!asked))}
+      />
+      {help ? (
+        <Txt tone="muted" variant="small">
+          Your launcher did not open the prompt. Long-press an empty spot on the home screen, tap Widgets, and find Rendi.
+        </Txt>
+      ) : null}
+    </View>
   )
 }

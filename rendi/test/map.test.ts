@@ -9,10 +9,11 @@ test('a new player sees the home regions open and the risky ones shut until late
   const start = { level: 1, profile: 'steady' as const }
   assert.equal(regionStatus(region('keep'), start).playable, true)
   assert.equal(regionStatus(region('shore'), start).playable, true)
-  assert.equal(regionStatus(region('radar'), start).locked, true)
-  assert.equal(regionStatus(region('peaks'), start).note, 'Opens at level 5.')
-  assert.deepEqual(explored(1, 'steady'), { open: 4, total: 7 })
-  assert.equal(nextRegion(1)?.id, 'radar')
+  assert.equal(regionStatus(region('radar'), start).playable, true)
+  assert.equal(regionStatus(region('highlands'), start).locked, true)
+  assert.equal(regionStatus(region('peaks'), start).note, 'Opens at level 4.')
+  assert.deepEqual(explored(1, 'steady'), { open: 5, total: 7 })
+  assert.equal(nextRegion(1)?.id, 'highlands')
   assert.equal(nextRegion(9), null)
 })
 

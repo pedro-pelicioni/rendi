@@ -11,7 +11,7 @@ import { View } from 'react-native'
 import { useBriefing } from '@/features/briefing/data-access/use-briefing'
 import { useAppCluster } from '@/features/cluster/data-access/cluster-provider'
 import { XP } from '@/features/game/data-access/game-logic'
-import { logEvent } from '@/features/game/data-access/game-store'
+import { logEvent, showGain } from '@/features/game/data-access/game-store'
 import { computeStreak, dateKey, type Plan } from '@/features/plan/data-access/plan-logic'
 import { $fills, addFill, usePlan } from '@/features/plan/data-access/plan-store'
 import {
@@ -91,7 +91,7 @@ export function ReviewFeature() {
     return (
       <Screen>
         <Txt tone="soft">There is no daily buy yet.</Txt>
-        <PrimaryButton label="Set up a daily buy" onPress={() => router.navigate('/plan')} />
+        <PrimaryButton label="Light the forge" onPress={() => router.navigate('/forge')} />
       </Screen>
     )
   }
@@ -149,9 +149,10 @@ function ReviewBuy({
       void queryClient.invalidateQueries({ queryKey: ['history', account.address] })
       return { confirmed: status.confirmed, firstToday, paidUsd: current.verdict.paidUsd, received, signature }
     },
-    onSuccess: () => {
+    onSuccess: (result) => {
       void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => undefined)
       play('quest')
+      if (result.firstToday) showGain('Daily buy signed', XP.buy)
     },
   })
 
@@ -251,8 +252,8 @@ function ReviewBuy({
             {`Signature ${sign.data.signature.slice(0, 8)}…${sign.data.signature.slice(-8)}`}
           </Figure>
         </Panel>
-        <PrimaryButton label="Back to home" onPress={() => router.dismissTo('/')} />
-        <GhostButton label="See your base" onPress={() => router.navigate('/base')} />
+        <PrimaryButton label="Back to the world" onPress={() => router.dismissTo('/')} />
+        <GhostButton label="Open your quests" onPress={() => router.navigate('/quests')} />
       </Screen>
     )
   }

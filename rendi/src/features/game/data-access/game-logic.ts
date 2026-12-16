@@ -8,6 +8,7 @@ import type { Fill } from '@/features/plan/data-access/plan-logic'
 export type GameEventKind =
   | 'ask'
   | 'check-in'
+  | 'chest'
   | 'deposit'
   | 'notifications-on'
   | 'plan-set'
@@ -50,7 +51,27 @@ export const ONCE: readonly GameEventKind[] = [
   'vault-key',
 ]
 /** Kinds that count a few times a day at most, so repeating an action cannot farm XP. */
-export const DAILY_CAP: Partial<Record<GameEventKind, number>> = { ask: 1, 'check-in': 1, shield: 1, 'token-check': 3 }
+export const DAILY_CAP: Partial<Record<GameEventKind, number>> = {
+  ask: 1,
+  'check-in': 1,
+  chest: 1,
+  shield: 1,
+  'token-check': 3,
+}
+
+/** The least and most a daily chest gives. */
+export const CHEST_RANGE = [5, 25] as const
+
+/**
+ * What the chest of a given day holds. It looks random from one day to the next, but it is a fixed function of
+ * the date, so XP can always be recomputed from the log and opening it twice cannot change the result.
+ */
+export function chestXp(day: string) {
+  let hash = 2166136261
+  for (let i = 0; i < day.length; i++) hash = Math.imul(hash ^ day.charCodeAt(i), 16777619)
+  const [low, high] = CHEST_RANGE
+  return low + ((hash >>> 0) % (high - low + 1))
+}
 
 export const FORGE_STEPS = [0, 7, 30, 90] as const
 export const SHIELD_STEPS = [0, 5, 20, 60] as const
@@ -64,6 +85,38 @@ function dayNumber(key: string) {
 function weekStart(day: number) {
   // Day 0 (1970-01-01) was a Thursday, so day 4 was a Monday.
   return day - ((((day - 4) % 7) + 7) % 7)
+}
+
+const KIND_XP: Record<Exclude<GameEventKind, 'chest'>, number> = {
+  ask: XP.ask,
+  'check-in': XP.checkIn,
+  deposit: XP.deposit,
+  'notifications-on': XP.notificationsOn,
+  'plan-set': XP.planSet,
+  profile: XP.profile,
+  shield: XP.shield,
+  'sign-in': XP.signIn,
+  'token-check': XP.tokenCheck,
+  'vault-key': XP.vaultKey,
+}
+
+/** What one event is worth, for the "+XP" that shows when it is logged. */
+export function xpFor(kind: GameEventKind, day: string) {
+  return kind === 'chest' ? chestXp(day) : KIND_XP[kind]
+}
+
+export const KIND_LABEL: Record<GameEventKind, string> = {
+  ask: 'Asked Ren',
+  'check-in': 'Daily visit',
+  chest: 'Today’s chest',
+  deposit: 'Vault opened',
+  'notifications-on': 'Morning briefing on',
+  'plan-set': 'Forge lit',
+  profile: 'Class chosen',
+  shield: 'Shield held',
+  'sign-in': 'Wallet verified',
+  'token-check': 'Token checked',
+  'vault-key': 'Key paid back',
 }
 
 /** Whether logging this event now would count, given what is already logged. */
@@ -136,6 +189,7 @@ export function summarizeGame(fills: Fill[], events: GameEvent[]): GameState {
   const buyDays = [...new Set(fills.map((fill) => dayNumber(fill.date)))]
   const count = (kind: GameEventKind) => events.filter((event) => event.kind === kind).length
   const best = bestStreak(fills)
+  const chests = events.filter((event) => event.kind === 'chest')
 
   const buysPerWeek = new Map<number, number>()
   for (const day of buyDays) buysPerWeek.set(weekStart(day), (buysPerWeek.get(weekStart(day)) ?? 0) + 1)
@@ -150,6 +204,11 @@ export function summarizeGame(fills: Fill[], events: GameEvent[]): GameState {
     { count: count('token-check'), label: 'Tokens checked before buying', xp: count('token-check') * XP.tokenCheck },
     { count: count('check-in'), label: 'Days you opened Rendi', xp: count('check-in') * XP.checkIn },
     { count: count('ask'), label: 'Days you asked Ren', xp: count('ask') * XP.ask },
+    {
+      count: chests.length,
+      label: 'Daily chests opened',
+      xp: chests.reduce((total, event) => total + chestXp(event.day), 0),
+    },
     { count: count('sign-in'), label: 'Wallet verified', xp: count('sign-in') * XP.signIn },
     { count: count('plan-set'), label: 'Daily buy set up', xp: count('plan-set') * XP.planSet },
     { count: count('profile'), label: 'Investor profile taken', xp: count('profile') * XP.profile },
@@ -231,7 +290,7 @@ export function weeklyMissions(fills: Fill[], events: GameEvent[], now: Date): M
       id: 'token-check',
       progress: Math.min(checks, 1),
       reward: `+${XP.tokenCheck} XP`,
-      text: 'Paste any token address in Missions and read what the check finds.',
+      text: 'Scan any token at the Radar Tower and read what it finds.',
       title: 'Check before you buy',
     },
   ]

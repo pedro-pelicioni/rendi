@@ -68,31 +68,7 @@ export function RenSprite({ mood, size }: { mood: RenMood; size: number }) {
   )
 }
 
-/** Home: Ren, what Ren needs today, and the level bar. */
-export function RenCard({ game, ren }: { game: GameState; ren: RenState }) {
-  const rank = renRank(game.level)
-  return (
-    <Panel tone={ren.mood === 'wait' ? 'accent' : 'plain'}>
-      <View style={{ alignItems: 'center', flexDirection: 'row', gap: 12 }}>
-        <RenSprite mood={ren.mood} size={116} />
-        <View style={{ flex: 1, gap: 6 }}>
-          <View style={{ alignItems: 'baseline', flexDirection: 'row', gap: 8 }}>
-            <PixelText size={22}>Ren</PixelText>
-            <PixelText size={15} tone="accent">
-              {rank.name}
-            </PixelText>
-          </View>
-          <Txt tone="soft" variant="small">
-            {ren.line}
-          </Txt>
-        </View>
-      </View>
-      <XpBar floor={game.levelFloorXp} level={game.level} next={game.nextLevelXp} xp={game.xp} />
-    </Panel>
-  )
-}
-
-/** Base: Ren large, and the character sheet. Every number on it comes from something the user did. */
+/** The profile: Ren large, and the character sheet. Every number on it comes from something the user did. */
 export function RenSheet({ game, ren }: { game: GameState; ren: RenState }) {
   const rank = renRank(game.level)
   const stats = renStats(game)

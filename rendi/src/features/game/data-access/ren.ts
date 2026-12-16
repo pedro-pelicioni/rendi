@@ -15,7 +15,7 @@ export interface RenState {
   line: string
   mood: RenMood
   /** Where a tap should take the user. */
-  route: '/' | '/plan' | '/review'
+  route: '/' | '/forge' | '/review'
   streak: number
 }
 
@@ -49,7 +49,7 @@ export function renState({ events, fills, graceDay = false, now, plan }: RenInpu
       label: 'Forge cold',
       line: 'Ren is asleep. Set up a small daily buy to light the forge.',
       mood: 'sleep',
-      route: '/plan',
+      route: '/forge',
       streak,
     }
   }

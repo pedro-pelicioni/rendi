@@ -20,9 +20,9 @@ export interface Region {
 
 export const REGIONS: Region[] = [
   {
-    blurb: 'Your base. Ren, the forge, the shield and the vault live here.',
+    blurb: 'Your hoard: what you hold, what it is worth and what moved it.',
     id: 'keep',
-    name: 'Home Keep',
+    name: 'Your Keep',
     risk: null,
     unlockLevel: 1,
     x: 0.49,
@@ -60,7 +60,7 @@ export const REGIONS: Region[] = [
     id: 'radar',
     name: 'Radar Tower',
     risk: null,
-    unlockLevel: 2,
+    unlockLevel: 1,
     x: 0.12,
     y: 0.32,
   },
@@ -69,7 +69,7 @@ export const REGIONS: Region[] = [
     id: 'highlands',
     name: 'Sol Highlands',
     risk: 'medium',
-    unlockLevel: 3,
+    unlockLevel: 2,
     x: 0.84,
     y: 0.1,
   },
@@ -78,7 +78,7 @@ export const REGIONS: Region[] = [
     id: 'peaks',
     name: 'Ember Peaks',
     risk: 'high',
-    unlockLevel: 5,
+    unlockLevel: 4,
     x: 0.16,
     y: 0.11,
   },

@@ -105,7 +105,7 @@ export function WalletChart({ buyDates, points }: { buyDates: ReadonlySet<string
           </Figure>
           {buys.length > 0 ? (
             <View style={{ alignItems: 'center', flexDirection: 'row', gap: 6 }}>
-              <View style={{ backgroundColor: color.accent, borderRadius: 4, height: 8, width: 8 }} />
+              <View style={{ backgroundColor: color.accent, height: 8, width: 8 }} />
               <Txt tone="dim" variant="small">
                 Daily buy
               </Txt>

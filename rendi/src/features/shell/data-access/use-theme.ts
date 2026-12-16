@@ -40,7 +40,7 @@ const THEME: UseThemeResult = {
     headerStyle: { backgroundColor: color.bg },
     headerTitleAlign: 'left',
     headerTintColor: color.text,
-    headerTitleStyle: { color: color.text, fontFamily: font.medium, fontSize: 18 },
+    headerTitleStyle: { color: color.text, fontFamily: font.pixel, fontSize: 21 },
   },
   theme: 'dark',
   tintColor: color.accent,

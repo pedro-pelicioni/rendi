@@ -29,7 +29,7 @@ const at = (iso: string) => new Date(iso)
 test('Ren sleeps until there is a daily buy', () => {
   const ren = renState({ events: [], fills: [], now: at('2026-12-15T10:00:00'), plan: null })
   assert.equal(ren.mood, 'sleep')
-  assert.equal(ren.route, '/plan')
+  assert.equal(ren.route, '/forge')
 })
 
 test('Ren waits when the buy is due and not yet signed', () => {

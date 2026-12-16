@@ -303,7 +303,7 @@ function DepositInto({
             {`Signature ${sign.data.signature.slice(0, 8)}…${sign.data.signature.slice(-8)}`}
           </Figure>
         </Panel>
-        <PrimaryButton label="See your vault" onPress={() => router.navigate('/base')} />
+        <PrimaryButton label="See your vault" onPress={() => router.navigate('/keep')} />
         <GhostButton label="Back to Earn" onPress={() => router.back()} />
       </Screen>
     )

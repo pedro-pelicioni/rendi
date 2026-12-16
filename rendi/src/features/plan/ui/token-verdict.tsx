@@ -3,8 +3,8 @@ import type { ComponentProps } from 'react'
 import { View } from 'react-native'
 
 import type { TokenCheck, TokenHeadline } from '@/features/shared/data-access/api'
-import { Txt } from '@/features/shared/ui/kit'
-import { color, radius } from '@/features/shared/ui/theme'
+import { PixelText, Txt } from '@/features/shared/ui/kit'
+import { color, EDGE } from '@/features/shared/ui/theme'
 
 const LOOK: Record<
   TokenHeadline['tone'],
@@ -35,8 +35,7 @@ export function TokenVerdict({ check }: { check: Pick<TokenCheck, 'headline' | '
         alignItems: 'center',
         backgroundColor: look.background,
         borderColor: look.border,
-        borderRadius: radius.control,
-        borderWidth: 1,
+        borderWidth: EDGE,
         flexDirection: 'row',
         gap: 12,
         padding: 14,
@@ -44,9 +43,9 @@ export function TokenVerdict({ check }: { check: Pick<TokenCheck, 'headline' | '
     >
       <Ionicons color={look.ink} name={look.icon} size={30} />
       <View style={{ flex: 1, gap: 2 }}>
-        <Txt style={{ color: look.ink }} variant="title">
+        <PixelText size={20} style={{ color: look.ink }}>
           {headline.label}
-        </Txt>
+        </PixelText>
         <Txt tone="soft" variant="small">
           {headline.text}
         </Txt>

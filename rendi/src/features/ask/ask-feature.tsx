@@ -1,7 +1,5 @@
-import Ionicons from '@expo/vector-icons/Ionicons'
 import { useMutation } from '@tanstack/react-query'
 import { type Account, useMobileWallet } from '@wallet-ui/react-native-kit'
-import { useRouter } from 'expo-router'
 import { type ComponentRef, useRef, useState } from 'react'
 import { KeyboardAvoidingView, Pressable, ScrollView, TextInput, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
@@ -41,7 +39,6 @@ export function AskFeature() {
 }
 
 function AskRen({ address }: { address: Account['address'] | null }) {
-  const router = useRouter()
   const insets = useSafeAreaInsets()
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null)
   const [text, setText] = useState('')
@@ -122,11 +119,8 @@ function AskRen({ address }: { address: Account['address'] | null }) {
           paddingTop: insets.top + 8,
         }}
       >
-        <Pressable accessibilityLabel="Back" accessibilityRole="button" hitSlop={10} onPress={() => router.back()}>
-          <Ionicons color={color.text} name="chevron-back" size={26} />
-        </Pressable>
-        <PixelText size={22} style={{ flex: 1 }}>
-          Ask Ren
+        <PixelText size={28} style={{ flex: 1 }}>
+          Ren
         </PixelText>
         {turns.length > 0 && address ? (
           <Pressable accessibilityRole="button" hitSlop={10} onPress={() => clearChat(address)}>
@@ -161,7 +155,7 @@ function AskRen({ address }: { address: Account['address'] | null }) {
         </View>
 
         {!address ? (
-          <RenSays text="Connect your wallet on Home first. I can only read a hoard I can see." />
+          <RenSays text="Connect your wallet on the World tab first. I can only read a hoard I can see." />
         ) : turns.length === 0 ? (
           <RenSays
             animate

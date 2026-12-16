@@ -32,4 +32,8 @@ export const font = {
   regular: 'Geist_400Regular',
 } as const
 
-export const radius = { card: 16, control: 12, pill: 999 } as const
+/** Square corners everywhere: the app is drawn like a game window. Pills stay round only for avatars. */
+export const radius = { card: 0, control: 0, pill: 999 } as const
+
+/** The width of every frame, in the same blocks as the pixel art. */
+export const EDGE = 2

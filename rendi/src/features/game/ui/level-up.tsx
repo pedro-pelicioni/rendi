@@ -90,7 +90,7 @@ export function LevelUp() {
               label="Open the map"
               onPress={() => {
                 close()
-                router.navigate('/map')
+                router.navigate('/')
               }}
               tone="plain"
             />

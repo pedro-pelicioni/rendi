@@ -13,6 +13,7 @@ import { useEffect, useRef } from 'react'
 import { LogBox, View } from 'react-native'
 
 import { AppProviders } from '@/features/core/data-access/app-providers'
+import { XpToast } from '@/features/game/ui/hud'
 import { LevelUp } from '@/features/game/ui/level-up'
 import { useOnboarded } from '@/features/investor/data-access/investor-store'
 import { OnboardingFeature } from '@/features/onboarding/onboarding-feature'
@@ -40,6 +41,7 @@ export default function Layout() {
     <AppProviders>
       <NotificationRouter />
       <AppTabs />
+      <XpToast />
       <FirstOpen />
     </AppProviders>
   )
@@ -78,11 +80,9 @@ function AppTabs() {
       screenOptions={{ headerShown: false, sceneStyle: { backgroundColor } }}
       tabBar={(props) => <TabBar {...props} />}
     >
-      <Tabs.Screen name="(wallet)" options={{ title: 'Home' }} />
-      <Tabs.Screen name="map" options={{ title: 'Map' }} />
-      <Tabs.Screen name="plan" options={{ title: 'Missions' }} />
-      <Tabs.Screen name="base" options={{ title: 'Base' }} />
-      <Tabs.Screen name="settings" options={{ title: 'Profile' }} />
+      <Tabs.Screen name="(wallet)" options={{ title: 'World' }} />
+      <Tabs.Screen name="quests" options={{ title: 'Quests' }} />
+      <Tabs.Screen name="ren" options={{ title: 'Ren' }} />
     </Tabs>
   )
 }

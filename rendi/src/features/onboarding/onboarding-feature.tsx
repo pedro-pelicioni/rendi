@@ -466,7 +466,7 @@ const styles = StyleSheet.create({
     width: 34,
   },
   dayFill: { backgroundColor: color.accent, flex: 1 },
-  dot: { backgroundColor: color.line, borderRadius: 4, height: 8, width: 8 },
+  dot: { backgroundColor: color.line, height: 8, width: 8 },
   dots: { flexDirection: 'row', gap: 6, justifyContent: 'center' },
   option: {
     alignItems: 'center',

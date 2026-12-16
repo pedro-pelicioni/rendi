@@ -1,5 +1,5 @@
-import { BriefingFeatureToday } from '@/features/briefing/briefing-feature-today'
+import { WorldFeature } from '@/features/world/world-feature'
 
-export default function Today() {
-  return <BriefingFeatureToday />
+export default function World() {
+  return <WorldFeature />
 }
