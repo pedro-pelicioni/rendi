@@ -51,12 +51,14 @@ export function buildBriefing({ wallet, holdings, prices, metadata, pnl = null, 
     const change24hPct = market.change24hPct ?? 0
     const previousValueUsd = valueUsd / (1 + change24hPct / 100)
     const stat = pnlByMint.get(holding.mint)
+    const avgBuyPriceUsd = num(stat?.average_buy_price_usd)
     const row = {
       amount: holding.amount,
-      avgBuyPriceUsd: num(stat?.average_buy_price_usd),
+      avgBuyPriceUsd,
       change24hPct,
       change24hUsd: valueUsd - previousValueUsd,
-      coingeckoCoinId: meta.coingeckoCoinId ?? null,
+      // SOL's token record points at the wrapped coin; market notes are filed under the coin itself.
+      coingeckoCoinId: holding.mint === SOL_MINT ? 'solana' : (meta.coingeckoCoinId ?? null),
       decimals: holding.decimals,
       imageUrl: meta.imageUrl ?? null,
       isStable: STABLE_MINTS.has(holding.mint),
@@ -66,7 +68,12 @@ export function buildBriefing({ wallet, holdings, prices, metadata, pnl = null, 
       native: holding.native,
       priceUsd: market.priceUsd,
       symbol: holding.mint === SOL_MINT ? 'SOL' : (meta.symbol ?? holding.mint.slice(0, 4)),
-      unrealizedPnlUsd: num(stat?.unrealized_pnl_usd),
+      unrealizedPnlUsd: believablePnl({
+        amount: holding.amount,
+        avgBuyPriceUsd,
+        priceUsd: market.priceUsd,
+        unrealizedUsd: num(stat?.unrealized_pnl_usd),
+      }),
       valueUsd,
     }
     const liquid = holding.mint === SOL_MINT || (market.liquidityUsd ?? 0) >= MIN_LIQUIDITY_USD
@@ -89,9 +96,18 @@ export function buildBriefing({ wallet, holdings, prices, metadata, pnl = null, 
   const top = rows.find((row) => !row.isStable)
   const concentration = top && top.sharePct >= 50 && rows.length > 1 ? { sharePct: top.sharePct, symbol: top.symbol } : null
   const illiquidUsd = sum(illiquid, (row) => row.valueUsd)
-  const pnlSummary = pnl
-    ? { realizedUsd: num(pnl.total_realized_pnl_usd), unrealizedUsd: num(pnl.total_unrealized_pnl_usd) }
-    : null
+  // Profit and loss is summed over the positions counted above, never taken from the wallet-wide total:
+  // that total also adds up fake and unsellable tokens.
+  const invested = rows.filter((row) => !row.isStable)
+  const tracked = invested.filter((row) => row.unrealizedPnlUsd !== null)
+  const pnlSummary =
+    tracked.length > 0
+      ? {
+          positions: tracked.length,
+          realizedUsd: sum(tracked, (row) => num(pnlByMint.get(row.mint)?.realized_pnl_usd) ?? 0),
+          unrealizedUsd: sum(tracked, (row) => row.unrealizedPnlUsd),
+        }
+      : null
 
   const lines = []
   let headline
@@ -108,13 +124,20 @@ export function buildBriefing({ wallet, holdings, prices, metadata, pnl = null, 
   }
   if (concentration) lines.push(`${concentration.symbol} is ${concentration.sharePct.toFixed(0)}% of your wallet.`)
   if (idleStableUsd >= 1) lines.push(`${usd(idleStableUsd)} in stablecoins is not invested.`)
-  if (pnlSummary?.unrealizedUsd !== null && pnlSummary?.unrealizedUsd !== undefined && Math.abs(pnlSummary.unrealizedUsd) >= 1) {
+  if (pnlSummary && Math.abs(pnlSummary.unrealizedUsd) >= 1) {
     const direction = pnlSummary.unrealizedUsd >= 0 ? 'up' : 'down'
-    lines.push(`Your open positions are ${direction} ${usd(pnlSummary.unrealizedUsd)} against what you paid.`)
+    const amount = usd(Math.abs(pnlSummary.unrealizedUsd))
+    const subject =
+      tracked.length === invested.length
+        ? 'Your open positions are'
+        : tracked.length === 1
+          ? `${tracked[0].symbol} is`
+          : `${tracked.length} of your positions are`
+    lines.push(`${subject} ${direction} ${amount} against what you paid.`)
   }
   if (illiquidUsd >= 1) {
     const count = illiquid.length
-    lines.push(`${usd(illiquidUsd)} more sits in ${count} token${count === 1 ? '' : 's'} with almost no liquidity. It is not counted above.`)
+    lines.push(`${count} token${count === 1 ? '' : 's'} with almost no liquidity ${count === 1 ? 'is' : 'are'} not counted above.`)
   }
 
   const cutoff = now.getTime() - INSIGHT_MAX_AGE_MS
@@ -203,6 +226,21 @@ async function collectInsights(coingecko, briefing) {
     }),
   )
   return lists.flat().filter((insight) => insight.title && insight.postedAt)
+}
+
+/**
+ * Pure: a holding's unrealized profit or loss, or null when the figure cannot be about this holding.
+ * Coingecko works it out from the wallet's trades. Tokens that came in or left by transfer, and wallets
+ * that trade all day, leave it following a different balance from the one in the wallet. The check: had
+ * the whole holding been bought at the average buy price, the result would be `whole`; a real figure
+ * covers at most that many tokens, so it lies between zero and `whole`. The slack allows for the two
+ * numbers being read a few minutes apart.
+ */
+export function believablePnl({ amount, avgBuyPriceUsd, priceUsd, unrealizedUsd }) {
+  if (unrealizedUsd === null || avgBuyPriceUsd === null || avgBuyPriceUsd < 0) return null
+  const whole = (priceUsd - avgBuyPriceUsd) * amount
+  const slack = 0.02 * amount * priceUsd + 0.01
+  return unrealizedUsd >= Math.min(0, whole) - slack && unrealizedUsd <= Math.max(0, whole) + slack ? unrealizedUsd : null
 }
 
 function sum(list, pick) {
