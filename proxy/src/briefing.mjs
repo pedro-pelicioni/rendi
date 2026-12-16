@@ -1,10 +1,30 @@
 import { signedPct, signedUsd, usd } from './format.mjs'
-import { SOL_MINT, STABLE_MINTS } from './tokens.mjs'
+import { PAY_WITH, SOL_MINT, STABLE_MINTS, TARGETS } from './tokens.mjs'
 
 /** Below this much pooled liquidity a quoted price is not something you could actually sell at. */
 export const MIN_LIQUIDITY_USD = 1_000
-/** Mints priced per briefing: five calls on a paid plan (100 per call), three on Demo (30 per call). */
-const MAX_MINTS = { demo: 90, pro: 500 }
+/**
+ * Mints priced per briefing: five calls on a paid plan (100 per call), three on Demo (30 per call),
+ * two when the server has no key and reads the public endpoints.
+ */
+const MAX_MINTS = { demo: 90, pro: 500, public: 60 }
+/** Priced first, in this order: what every buy is paid with, then the daily-buy list. */
+const PRICED_FIRST = [
+  ...new Set([SOL_MINT, ...STABLE_MINTS, ...PAY_WITH.map((token) => token.mint), ...TARGETS.map((token) => token.mint)]),
+]
+
+/**
+ * Pure: the order holdings are priced in. When a wallet holds more tokens than one briefing prices,
+ * or the rate limit cuts the list short, SOL, the stablecoins and the daily-buy tokens are never the
+ * ones left out.
+ */
+export function orderForPricing(holdings) {
+  const rank = new Map(PRICED_FIRST.map((mint, index) => [mint, index]))
+  return holdings
+    .map((holding, index) => ({ holding, index, rank: rank.get(holding.mint) ?? PRICED_FIRST.length }))
+    .sort((a, b) => a.rank - b.rank || a.index - b.index)
+    .map((item) => item.holding)
+}
 const MAX_METADATA = 60
 const INSIGHT_MAX_AGE_MS = 72 * 60 * 60_000
 
@@ -131,13 +151,22 @@ export function buildBriefing({ wallet, holdings, prices, metadata, pnl = null, 
 /** Reads the chain and Coingecko, then builds the briefing. */
 export async function getBriefing({ cache, coingecko, solana }, wallet) {
   return cache.wrap(`briefing:${wallet}`, 30_000, async () => {
-    const all = await solana.walletHoldings(wallet)
-    const maxMints = MAX_MINTS[coingecko.plan] ?? MAX_MINTS.demo
-    const truncated = all.length > maxMints
-    const holdings = truncated ? all.slice(0, maxMints) : all
-    const mints = holdings.map((holding) => holding.mint)
+    const all = orderForPricing(await solana.walletHoldings(wallet))
+    const maxMints = MAX_MINTS[coingecko.keyless ? 'public' : coingecko.plan] ?? MAX_MINTS.demo
+    const asked = all.length > maxMints ? all.slice(0, maxMints) : all
 
-    const [prices, pnl] = await Promise.all([coingecko.tokenPrices(mints), coingecko.walletPnl(wallet)])
+    const [prices, pnl] = await Promise.all([
+      coingecko.tokenPrices(
+        asked.map((holding) => holding.mint),
+        { partialOk: true },
+      ),
+      coingecko.walletPnl(wallet),
+    ])
+    // Tokens that were not asked about (too many, or the rate limit cut the list) are left out and said so,
+    // not reported as having no market price.
+    const skipped = new Set(prices.skipped ?? [])
+    const holdings = asked.filter((holding) => !skipped.has(holding.mint))
+    const truncated = holdings.length < all.length
 
     // Names and logos only for what is worth showing: wallets full of airdropped spam would burn the rate limit.
     const worthShowing = holdings

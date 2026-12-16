@@ -98,22 +98,38 @@ export function createCoinGecko({ apiKey, plan = 'pro', baseUrl, cache, fetchImp
     return cache ? cache.wrap(`cg:${url.pathname}?${url.searchParams}`, ttlMs, load) : load()
   }
 
-  /** Onchain prices, 24h change, liquidity and volume. Paid plans take 100 mints per call, Demo takes 30. */
-  async function tokenPrices(mints) {
+  /**
+   * Onchain prices, 24h change, liquidity and volume. Paid plans take 100 mints per call, Demo takes 30.
+   * A long list takes several calls. With `partialOk`, a rate limit after the first call stops there:
+   * the mints asked so far are returned and the rest are listed in `result.skipped`, so a wallet full of
+   * airdropped tokens still gets its main balances instead of an error.
+   */
+  async function tokenPrices(mints, { partialOk = false } = {}) {
     const result = new Map()
+    result.skipped = []
     const unpriced = new Map()
-    for (const chunk of chunks(mints, plan === 'pro' && !keyless ? 100 : 30)) {
-      const json = await get(
-        `/onchain/simple/networks/solana/token_price/${chunk.join(',')}`,
-        {
-          include_24hr_price_change: true,
-          include_24hr_vol: true,
-          include_market_cap: true,
-          include_total_reserve_in_usd: true,
-          mcap_fdv_fallback: true,
-        },
-        { ttlMs: 30_000 },
-      )
+    const batches = chunks(mints, plan === 'pro' && !keyless ? 100 : 30)
+    for (const [index, chunk] of batches.entries()) {
+      let json
+      try {
+        json = await get(
+          `/onchain/simple/networks/solana/token_price/${chunk.join(',')}`,
+          {
+            include_24hr_price_change: true,
+            include_24hr_vol: true,
+            include_market_cap: true,
+            include_total_reserve_in_usd: true,
+            mcap_fdv_fallback: true,
+          },
+          { ttlMs: 30_000 },
+        )
+      } catch (error) {
+        if (partialOk && index > 0 && error instanceof CoinGeckoError && error.status === 429) {
+          result.skipped = batches.slice(index).flat()
+          break
+        }
+        throw error
+      }
       const a = json?.data?.attributes ?? {}
       for (const mint of chunk) {
         const price = toNumber(a.token_prices?.[mint])

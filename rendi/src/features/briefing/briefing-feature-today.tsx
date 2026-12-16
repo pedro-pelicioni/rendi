@@ -204,7 +204,7 @@ function Home({ account, wallet }: { account: Account; wallet: Wallet }) {
           <XpBar floor={game.levelFloorXp} level={game.level} next={game.nextLevelXp} xp={game.xp} />
         </Panel>
       </Pressable>
-      <VerifyWallet account={account} wallet={wallet} />
+      <VerifyWallet account={account} rewarded={!game.signedIn} wallet={wallet} />
       <TodayMission isSeeker={Boolean(isSeeker)} />
       {briefing.data ? (
         <>
@@ -276,7 +276,7 @@ function Worth({
 }
 
 /** A free signature: proves the wallet is the user's without spending anything. */
-function VerifyWallet({ account, wallet }: { account: Account; wallet: Wallet }) {
+function VerifyWallet({ account, rewarded, wallet }: { account: Account; rewarded: boolean; wallet: Wallet }) {
   const { cluster } = useAppCluster()
   const signedInAt = useSignedInAt(account.address)
   const signIn = useWalletSignIn({ account, cluster: cluster.id, signIn: wallet.signIn })
@@ -292,7 +292,7 @@ function VerifyWallet({ account, wallet }: { account: Account; wallet: Wallet })
       </View>
       <GhostButton
         disabled={signIn.isPending}
-        hint={signIn.isPending ? undefined : `+${XP.signIn} XP`}
+        hint={signIn.isPending || !rewarded ? undefined : `+${XP.signIn} XP`}
         label={signIn.isPending ? 'Waiting for your wallet…' : 'Sign in with wallet'}
         onPress={() =>
           signIn.mutate(SIGN_IN_STATEMENT, {
@@ -403,6 +403,12 @@ function Holdings({ briefing }: { briefing: Briefing }) {
       {briefing.illiquid.count > 0 ? (
         <Txt tone="muted" variant="small">
           {`${briefing.illiquid.count} token${briefing.illiquid.count === 1 ? '' : 's'} with almost no liquidity (quoted at ${formatUsd(briefing.illiquid.valueUsd)}) ${briefing.illiquid.count === 1 ? 'is' : 'are'} left out: you could not really sell at that price.`}
+        </Txt>
+      ) : null}
+      {briefing.truncated ? (
+        <Txt tone="muted" variant="small">
+          This wallet holds more tokens than could be priced just now, so the total may be short. SOL, USDC and USDT are
+          always counted.
         </Txt>
       ) : null}
       {briefing.unpricedCount > 0 ? (
