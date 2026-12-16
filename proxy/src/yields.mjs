@@ -147,7 +147,17 @@ export async function getYields(deps, profile) {
     }),
     // Pods only adds pools that can be deposited into from Rendi; without it the list still loads.
     deps.pods?.enabled
-      ? deps.pods.strategies().then((list) => podsPools(list, { maxUsd: deps.pods.maxUsd })).catch(() => [])
+      ? deps.pods
+          .strategies()
+          .then((list) => {
+            const found = podsPools(list, { maxUsd: deps.pods.maxUsd })
+            if (found.length === 0) console.error(`pods: ${list.length} strategies, none usable for deposits`)
+            return found
+          })
+          .catch((error) => {
+            console.error(`pods strategies failed: ${error?.status ?? ''} ${error?.message ?? error}`)
+            return []
+          })
       : [],
   ])
   const pools = mergePools(llama, pods)
