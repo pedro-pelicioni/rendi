@@ -13,6 +13,8 @@ import { useBriefing, useHistory } from '@/features/briefing/data-access/use-bri
 import { useAppCluster } from '@/features/cluster/data-access/cluster-provider'
 import { XP } from '@/features/game/data-access/game-logic'
 import { logEvent, useGame } from '@/features/game/data-access/game-store'
+import { useRen } from '@/features/game/data-access/use-ren'
+import { RenCard, RenSprite } from '@/features/game/ui/ren'
 import { computeStreak, dateKey, hasFillOn, isDue } from '@/features/plan/data-access/plan-logic'
 import { rememberWallet, useFills, usePlan } from '@/features/plan/data-access/plan-store'
 import { $serverWaking, type Briefing } from '@/features/shared/data-access/api'
@@ -33,18 +35,19 @@ import {
   Tag,
   TokenAvatar,
   Txt,
-  XpBar,
 } from '@/features/shared/ui/kit'
 import { Mark } from '@/features/shared/ui/mark'
 import { color } from '@/features/shared/ui/theme'
 import { WalletChart } from '@/features/shared/ui/wallet-chart'
 import { markSignedIn, useSignedInAt } from '@/features/wallet/data-access/sign-in-store'
-import { useGetPrimarySkrDomain } from '@/features/wallet/data-access/use-get-primary-skr-domain'
 import { useHasSeekerGenesisToken } from '@/features/wallet/data-access/use-has-seeker-genesis-token'
+import { useSkrName } from '@/features/wallet/data-access/use-skr-name'
 import { useWalletSignIn } from '@/features/wallet/data-access/use-wallet-sign-in'
 import { WalletUiConnectButton } from '@/features/wallet/ui/wallet-ui-connect-button'
 import { ellipsify } from '@/features/wallet/util/ellipsify'
 import { formatError } from '@/features/wallet/util/format-error'
+import { saveWalletForWidget } from '@/features/widgets/widget-data'
+import { updateWidgets } from '@/features/widgets/update-widgets'
 
 const MAX_HOLDINGS = 8
 const SIGN_IN_STATEMENT = 'Sign in to Rendi. This proves the wallet is yours. It is free and moves no funds.'
@@ -66,8 +69,8 @@ const FACTS = [
     title: 'One small buy, checked before you sign',
   },
   {
-    text: 'Each day you sign adds to your level and your base. Seeker owners get one day off a week.',
-    title: 'Progress that is yours',
+    text: 'Ren, your dragon, wakes when you sign your daily buy and grows with your level. Seeker owners get one day off a week.',
+    title: 'A dragon that guards the habit',
   },
 ]
 
@@ -78,6 +81,12 @@ function Welcome({ connect }: { connect: () => Promise<unknown> }) {
         <View style={{ alignItems: 'center', flexDirection: 'row', gap: 10 }}>
           <Mark size={30} />
           <Txt variant="title">Rendi</Txt>
+        </View>
+        <View style={{ alignItems: 'center', gap: 6 }}>
+          <RenSprite mood="sleep" size={200} />
+          <Txt tone="muted" variant="small">
+            Ren is asleep on an empty hoard.
+          </Txt>
         </View>
         <Txt variant="hero">Build a habit your wallet can show for it.</Txt>
         <View style={{ gap: 16 }}>
@@ -112,7 +121,22 @@ function Home({ account, wallet }: { account: Account; wallet: Wallet }) {
   const game = useGame()
   const waking = useStore($serverWaking)
   const { data: isSeeker } = useHasSeekerGenesisToken(account.address)
-  const { data: skrName } = useGetPrimarySkrDomain(account.address)
+  const { data: skrName } = useSkrName(account.address)
+  const ren = useRen(Boolean(isSeeker))
+
+  // The home screen widgets read the last numbers that loaded, so they can redraw with the app closed.
+  const numbers = briefing.data
+  useEffect(() => {
+    if (!numbers) return
+    saveWalletForWidget({
+      asOf: numbers.asOf,
+      change24hPct: numbers.change24hPct,
+      change24hUsd: numbers.change24hUsd,
+      isSeeker: Boolean(isSeeker),
+      totalUsd: numbers.totalUsd,
+    })
+    void updateWidgets()
+  }, [numbers, isSeeker])
 
   useEffect(() => {
     rememberWallet(account.address)
@@ -168,6 +192,10 @@ function Home({ account, wallet }: { account: Account; wallet: Wallet }) {
         </Pressable>
       </View>
 
+      <Pressable accessibilityHint="Opens your base" accessibilityRole="link" onPress={() => router.navigate('/base')}>
+        <RenCard game={game} ren={ren} />
+      </Pressable>
+
       {/* The wallet's numbers need market data. Level, the free signature and today's mission do not,
           so they stay on screen while the numbers load or when they cannot be read. */}
       {briefing.data ? (
@@ -199,11 +227,6 @@ function Home({ account, wallet }: { account: Account; wallet: Wallet }) {
           </Txt>
         </Panel>
       )}
-      <Pressable accessibilityRole="link" onPress={() => router.navigate('/base')}>
-        <Panel>
-          <XpBar floor={game.levelFloorXp} level={game.level} next={game.nextLevelXp} xp={game.xp} />
-        </Panel>
-      </Pressable>
       <VerifyWallet account={account} rewarded={!game.signedIn} wallet={wallet} />
       <TodayMission isSeeker={Boolean(isSeeker)} />
       {briefing.data ? (

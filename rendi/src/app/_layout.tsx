@@ -4,6 +4,7 @@ import '@/features/briefing/data-access/briefing-task'
 
 import { Geist_400Regular, Geist_500Medium } from '@expo-google-fonts/geist'
 import { GeistMono_400Regular, GeistMono_500Medium } from '@expo-google-fonts/geist-mono'
+import { PixelifySans_500Medium, PixelifySans_600SemiBold } from '@expo-google-fonts/pixelify-sans'
 import { useFonts } from 'expo-font'
 import { useLastNotificationResponse } from 'expo-notifications'
 import { useRouter } from 'expo-router'
@@ -15,6 +16,7 @@ import { AppProviders } from '@/features/core/data-access/app-providers'
 import { color } from '@/features/shared/ui/theme'
 import { useTheme } from '@/features/shell/data-access/use-theme'
 import { TabBar } from '@/features/shell/ui/tab-bar'
+import { useWidgetSync } from '@/features/widgets/use-widget-sync'
 
 // Development only: the emulator runs with animations off, which is expected.
 LogBox.ignoreLogs(['[Reanimated] Reduced motion'])
@@ -26,6 +28,8 @@ export default function Layout() {
     Geist_500Medium,
     GeistMono_400Regular,
     GeistMono_500Medium,
+    PixelifySans_500Medium,
+    PixelifySans_600SemiBold,
   })
   if (!fontsLoaded && !fontError) return <View style={{ backgroundColor: color.bg, flex: 1 }} />
 
@@ -57,6 +61,7 @@ function NotificationRouter() {
 
 function AppTabs() {
   const { backgroundColor } = useTheme()
+  useWidgetSync()
 
   return (
     <Tabs

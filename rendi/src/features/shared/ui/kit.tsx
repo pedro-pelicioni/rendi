@@ -92,14 +92,18 @@ export function Screen({
 }>) {
   const insets = useSafeAreaInsets()
   return (
-    <ScrollView
-      contentContainerStyle={[styles.screenContent, { paddingTop: inset ? insets.top + 14 : 14 }]}
-      keyboardShouldPersistTaps={keyboardShouldPersistTaps}
-      refreshControl={refreshControl}
-      style={styles.screen}
-    >
-      {children}
-    </ScrollView>
+    <View style={styles.screen}>
+      <ScrollView
+        contentContainerStyle={[styles.screenContent, { paddingTop: inset ? insets.top + 14 : 14 }]}
+        keyboardShouldPersistTaps={keyboardShouldPersistTaps}
+        refreshControl={refreshControl}
+        style={styles.screen}
+      >
+        {children}
+      </ScrollView>
+      {/* Content scrolls under an opaque band, never under the clock and battery icons. */}
+      {inset ? <View pointerEvents="none" style={[styles.statusBand, { height: insets.top }]} /> : null}
+    </View>
   )
 }
 
@@ -305,10 +309,48 @@ export function XpBar({ floor, level, next, xp }: { floor: number; level: number
   return (
     <View accessibilityLabel={`Level ${level}, ${xp} of ${next} XP`} style={{ gap: 8 }}>
       <View style={styles.rowBetween}>
-        <Txt variant="label">{`Level ${level}`}</Txt>
-        <Figure size="sm" tone="muted">{`${xp} / ${next} XP`}</Figure>
+        <PixelText size={15}>{`Level ${level}`}</PixelText>
+        <PixelText size={14} tone="muted">{`${xp} / ${next} XP`}</PixelText>
       </View>
-      <Meter value={(xp - floor) / (next - floor)} />
+      <PixelMeter value={(xp - floor) / (next - floor)} />
+    </View>
+  )
+}
+
+/** Game text: Ren, levels, stats. Never prices or amounts, which stay in the plain faces. */
+export function PixelText({
+  children,
+  numberOfLines,
+  size = 16,
+  style,
+  tone = 'text',
+}: PropsWithChildren<{ numberOfLines?: number; size?: number; style?: StyleProp<TextStyle>; tone?: Tone }>) {
+  return (
+    <Text
+      numberOfLines={numberOfLines}
+      style={[{ color: TONE[tone], fontFamily: font.pixel, fontSize: size, lineHeight: Math.round(size * 1.3) }, style]}
+    >
+      {children}
+    </Text>
+  )
+}
+
+/** A segmented bar, drawn as blocks like a game's health bar. */
+export function PixelMeter({
+  segments = 20,
+  tone = 'accent',
+  value,
+}: {
+  segments?: number
+  tone?: Tone
+  value: number
+}) {
+  const filled = Math.round(Math.max(0, Math.min(1, value)) * segments)
+  return (
+    <View style={{ flexDirection: 'row', gap: 2 }}>
+      {Array.from({ length: segments }, (_, index) => (
+        <View key={index} style={{ backgroundColor: index < filled ? TONE[tone] : color.line, flex: 1, height: 8 }} />
+      ))}
     </View>
   )
 }
@@ -473,8 +515,8 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     paddingVertical: 6,
   },
-  levelChipLabel: { color: color.accent, fontFamily: font.medium, fontSize: 13 },
-  levelChipNumber: { color: color.accent, fontFamily: font.monoMedium, fontSize: 13 },
+  levelChipLabel: { color: color.accent, fontFamily: font.pixelRegular, fontSize: 14 },
+  levelChipNumber: { color: color.accent, fontFamily: font.pixel, fontSize: 15 },
   meter: { backgroundColor: color.line, overflow: 'hidden' },
   notice: { borderLeftWidth: 2, gap: 6, paddingLeft: 14, paddingVertical: 2 },
   panel: {
@@ -500,6 +542,7 @@ const styles = StyleSheet.create({
   pressed: { opacity: 0.7 },
   rowBetween: { alignItems: 'center', flexDirection: 'row', justifyContent: 'space-between' },
   screen: { backgroundColor: color.bg, flex: 1 },
+  statusBand: { backgroundColor: color.bg, left: 0, position: 'absolute', right: 0, top: 0 },
   screenContent: { gap: 20, paddingBottom: 36, paddingHorizontal: 20 },
   screenTitle: { alignItems: 'center', flexDirection: 'row', gap: 12 },
   sectionTitle: { alignItems: 'center', flexDirection: 'row', gap: 12 },

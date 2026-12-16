@@ -5,16 +5,35 @@ import { buildNotificationContent } from '@/features/briefing/data-access/briefi
 import { notificationsAllowed, scheduleDailyBriefing } from '@/features/briefing/data-access/notifications'
 import { $fills, $plan, lastWallet } from '@/features/plan/data-access/plan-store'
 import { api } from '@/features/shared/data-access/api'
+import { hasWidgets, updateWidgets } from '@/features/widgets/update-widgets'
+import { readWidgetData, saveWalletForWidget } from '@/features/widgets/widget-data'
 
 const BRIEFING_TASK = 'rendi-briefing-refresh'
 
-/** Fetches a fresh briefing and rewrites tomorrow morning's notification with it. */
+/**
+ * Fetches a fresh briefing, rewrites tomorrow morning's notification with it and redraws the home screen
+ * widgets. Skips the network when neither a notification nor a widget would use the numbers.
+ */
 export async function refreshScheduledBriefing() {
   const wallet = lastWallet()
   const plan = $plan.get()
-  if (!wallet || !plan?.enabled || !(await notificationsAllowed())) return false
+  const notify = Boolean(plan?.enabled) && (await notificationsAllowed())
+  const widgets = await hasWidgets()
+  if (!wallet || (!notify && !widgets)) return false
   const briefing = await api.briefing(wallet)
-  await scheduleDailyBriefing(plan, buildNotificationContent(briefing.notification, plan, $fills.get(), new Date()))
+  if (widgets) {
+    saveWalletForWidget({
+      asOf: briefing.asOf,
+      change24hPct: briefing.change24hPct,
+      change24hUsd: briefing.change24hUsd,
+      isSeeker: Boolean(readWidgetData().wallet?.isSeeker),
+      totalUsd: briefing.totalUsd,
+    })
+    await updateWidgets()
+  }
+  if (notify && plan) {
+    await scheduleDailyBriefing(plan, buildNotificationContent(briefing.notification, plan, $fills.get(), new Date()))
+  }
   return true
 }
 

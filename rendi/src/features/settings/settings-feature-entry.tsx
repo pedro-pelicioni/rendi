@@ -27,7 +27,9 @@ import {
 } from '@/features/shared/ui/kit'
 import { color } from '@/features/shared/ui/theme'
 import { useSignedInAt } from '@/features/wallet/data-access/sign-in-store'
-import { useGetPrimarySkrDomain } from '@/features/wallet/data-access/use-get-primary-skr-domain'
+import { useSkrName } from '@/features/wallet/data-access/use-skr-name'
+import { updateWidgets } from '@/features/widgets/update-widgets'
+import { clearWalletForWidget } from '@/features/widgets/widget-data'
 import { useHasSeekerGenesisToken } from '@/features/wallet/data-access/use-has-seeker-genesis-token'
 import { WalletUiConnectButton } from '@/features/wallet/ui/wallet-ui-connect-button'
 import { ellipsify } from '@/features/wallet/util/ellipsify'
@@ -131,11 +133,16 @@ function WalletPanel({
   level: number
 }) {
   const { toast } = useToast()
-  const { data: skrName } = useGetPrimarySkrDomain(account.address)
+  const { data: skrName } = useSkrName(account.address)
   const { data: isSeeker } = useHasSeekerGenesisToken(account.address)
   const signedInAt = useSignedInAt(account.address)
   const leave = useMutation({
-    mutationFn: disconnect,
+    mutationFn: async () => {
+      await disconnect()
+      // The widgets stop showing this wallet's value once it is disconnected.
+      clearWalletForWidget()
+      void updateWidgets()
+    },
     onError: (error) =>
       toast.show({
         description: formatError(error),

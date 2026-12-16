@@ -95,6 +95,7 @@ export interface XpLine {
 export interface GameState {
   best: number
   buys: number
+  checkIns: number
   checks: number
   level: number
   levelFloorXp: number
@@ -137,6 +138,7 @@ export function summarizeGame(fills: Fill[], events: GameEvent[]): GameState {
   return {
     best,
     buys: buyDays.length,
+    checkIns: count('check-in'),
     checks: count('token-check'),
     level,
     levelFloorXp: floor,

@@ -26,6 +26,9 @@ export const font = {
   medium: 'Geist_500Medium',
   mono: 'GeistMono_400Regular',
   monoMedium: 'GeistMono_500Medium',
+  /** Game text only: Ren's name, levels, stats. */
+  pixel: 'PixelifySans_600SemiBold',
+  pixelRegular: 'PixelifySans_500Medium',
   regular: 'Geist_400Regular',
 } as const
 

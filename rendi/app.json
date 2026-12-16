@@ -51,6 +51,42 @@
           "icon": "./assets/images/notification-icon.png"
         }
       ],
+      [
+        "react-native-android-widget",
+        {
+          "fonts": ["./node_modules/@expo-google-fonts/pixelify-sans/600SemiBold/PixelifySans_600SemiBold.ttf"],
+          "widgets": [
+            {
+              "name": "RenWidget",
+              "label": "Ren",
+              "description": "Ren, your level and what today needs.",
+              "minWidth": "110dp",
+              "minHeight": "110dp",
+              "targetCellWidth": 2,
+              "targetCellHeight": 2,
+              "maxResizeWidth": "320dp",
+              "maxResizeHeight": "320dp",
+              "resizeMode": "horizontal|vertical",
+              "previewImage": "./assets/game/widget-ren-preview.png",
+              "updatePeriodMillis": 1800000
+            },
+            {
+              "name": "HoardWidget",
+              "label": "Ren and your wallet",
+              "description": "Your wallet's value, today's change and Ren.",
+              "minWidth": "250dp",
+              "minHeight": "110dp",
+              "targetCellWidth": 4,
+              "targetCellHeight": 2,
+              "maxResizeWidth": "520dp",
+              "maxResizeHeight": "240dp",
+              "resizeMode": "horizontal|vertical",
+              "previewImage": "./assets/game/widget-hoard-preview.png",
+              "updatePeriodMillis": 1800000
+            }
+          ]
+        }
+      ],
       "./plugins/with-release-signing.js"
     ],
     "scheme": "rendi",

@@ -2,16 +2,17 @@ import Ionicons from '@expo/vector-icons/Ionicons'
 import { useMobileWallet } from '@wallet-ui/react-native-kit'
 import { useRouter } from 'expo-router'
 import { useState } from 'react'
-import { View } from 'react-native'
+import { Platform, View } from 'react-native'
 
 import { IsoBase, type PlotId, type PlotState } from '@/features/base/ui/iso-base'
 import { achievements, FORGE_STEPS, SHIELD_STEPS, stepLevel } from '@/features/game/data-access/game-logic'
 import { useGame } from '@/features/game/data-access/game-store'
+import { useRen } from '@/features/game/data-access/use-ren'
+import { RenSheet } from '@/features/game/ui/ren'
 import { usePlan } from '@/features/plan/data-access/plan-store'
 import { SOL_MINT } from '@/features/shared/data-access/config'
 import { formatTime, formatUsd } from '@/features/shared/data-access/format'
 import {
-  Divider,
   Figure,
   GhostButton,
   LevelChip,
@@ -22,11 +23,11 @@ import {
   SectionTitle,
   Tag,
   Txt,
-  XpBar,
 } from '@/features/shared/ui/kit'
 import { color } from '@/features/shared/ui/theme'
-import { useGetPrimarySkrDomain } from '@/features/wallet/data-access/use-get-primary-skr-domain'
 import { useHasSeekerGenesisToken } from '@/features/wallet/data-access/use-has-seeker-genesis-token'
+import { pinRenWidget } from '@/features/widgets/update-widgets'
+import { useSkrName } from '@/features/wallet/data-access/use-skr-name'
 
 const SOON: Record<'autopilot' | 'radar' | 'vault', { name: string; text: string }> = {
   autopilot: {
@@ -50,8 +51,10 @@ export function BaseFeature() {
   const plan = usePlan()
   const game = useGame()
   const [selected, setSelected] = useState<PlotId>('forge')
+  const [pinHelp, setPinHelp] = useState(false)
   const seeker = useHasSeekerGenesisToken((address ?? SOL_MINT) as Parameters<typeof useHasSeekerGenesisToken>[0])
-  const skr = useGetPrimarySkrDomain((address ?? SOL_MINT) as Parameters<typeof useGetPrimarySkrDomain>[0])
+  const skr = useSkrName(address ?? null)
+  const ren = useRen(Boolean(address && seeker.data))
 
   const forge = stepLevel(game.buys, FORGE_STEPS)
   const reviewed = game.buys + game.shields
@@ -73,6 +76,23 @@ export function BaseFeature() {
   return (
     <Screen inset>
       <ScreenTitle right={<LevelChip level={game.level} />} title="Base" />
+
+      <RenSheet game={game} ren={ren} />
+      {Platform.OS === 'android' ? (
+        <View style={{ gap: 8 }}>
+          <GhostButton
+            icon="apps-outline"
+            label="Put Ren on your home screen"
+            onPress={() => void pinRenWidget().then((asked) => setPinHelp(!asked))}
+          />
+          {pinHelp ? (
+            <Txt tone="muted" variant="small">
+              Your launcher did not open the prompt. Long-press an empty spot on the home screen, tap Widgets, and find
+              Rendi.
+            </Txt>
+          ) : null}
+        </View>
+      ) : null}
 
       <IsoBase onSelect={setSelected} plots={plots} selected={selected} />
 
@@ -140,10 +160,11 @@ export function BaseFeature() {
       ) : null}
 
       <Panel>
-        <XpBar floor={game.levelFloorXp} level={game.level} next={game.nextLevelXp} xp={game.xp} />
+        <SectionTitle right={<Figure size="sm" tone="muted">{`${game.xp} XP`}</Figure>}>
+          Where your XP came from
+        </SectionTitle>
         {game.lines.length > 0 ? (
           <View style={{ gap: 10 }}>
-            <Divider />
             {game.lines.map((line) => (
               <View key={line.label} style={{ alignItems: 'baseline', flexDirection: 'row', gap: 12 }}>
                 <Txt style={{ flex: 1 }} tone="soft" variant="small">
