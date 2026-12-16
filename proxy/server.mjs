@@ -193,6 +193,7 @@ const server = createServer(async (request, response) => {
     const previous = lastGood.recall(url)
     if (previous) return send(response, 200, previous)
     if (error instanceof CoinGeckoError && error.status === 429) {
+      console.error(error.message.slice(0, 160))
       return send(response, 429, { error: { code: 'coingecko-rate-limit', message: 'Market data is rate limited. Try again shortly.' } })
     }
     console.error(error)

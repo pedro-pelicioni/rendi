@@ -45,3 +45,20 @@ test('keyless: an address given on purpose (tests, a stub) is never rewritten', 
 
   assert.equal(calls[0].url, 'http://stub/onchain/simple/networks/solana/token_price/MINT')
 })
+
+test('extras: a rate limit on wallet PnL or Coin Insights means "none this time", not a failed briefing', async () => {
+  const fetchImpl = async () => ({ ok: false, status: 429, text: async () => 'slow down' })
+  const coingecko = createCoinGecko({ apiKey: 'test-key', fetchImpl, plan: 'demo' })
+
+  assert.equal(await coingecko.walletPnl('WALLET'), null)
+  assert.deepEqual(await coingecko.coinInsights('solana'), [])
+})
+
+test('extras: without a key the plan-only endpoints are not asked at all', async () => {
+  const { calls, fetchImpl } = recorder()
+  const coingecko = createCoinGecko({ fetchImpl, plan: 'demo' })
+
+  assert.equal(await coingecko.walletPnl('WALLET'), null)
+  assert.deepEqual(await coingecko.coinInsights('solana'), [])
+  assert.equal(calls.length, 0)
+})

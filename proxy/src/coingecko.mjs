@@ -209,7 +209,7 @@ export function createCoinGecko({ apiKey, plan = 'pro', baseUrl, cache, fetchImp
 
   /** Wallet PnL (Analyst plan and above). Returns null when the plan does not include it. */
   async function walletPnl(wallet) {
-    if (isOffPlan('pnl')) return null
+    if (keyless || isOffPlan('pnl')) return null
     try {
       const json = await get(
         `/onchain/wallets/${wallet}/pnl`,
@@ -218,22 +218,21 @@ export function createCoinGecko({ apiKey, plan = 'pro', baseUrl, cache, fetchImp
       )
       return json?.data?.attributes ?? null
     } catch (error) {
+      // Extra detail, never a reason to lose the briefing: any failure here means "no PnL this time".
       noteOffPlan('pnl', error)
-      if (isPlanOrMissing(error)) return null
-      throw error
+      return null
     }
   }
 
   /** AI Coin Insights for one coin (Analyst plan and above). Returns [] when unavailable. */
   async function coinInsights(coinId, perPage = 2) {
-    if (isOffPlan('insights')) return []
+    if (keyless || isOffPlan('insights')) return []
     try {
       const json = await get('/insights', { coin_id: coinId, per_page: perPage }, { ttlMs: 30 * 60_000 })
       return Array.isArray(json) ? json : []
     } catch (error) {
       noteOffPlan('insights', error)
-      if (isPlanOrMissing(error)) return []
-      throw error
+      return []
     }
   }
 
@@ -261,10 +260,6 @@ export function createCoinGecko({ apiKey, plan = 'pro', baseUrl, cache, fetchImp
   }
 
   return { coinInsights, get, keyless, ping, plan, tokenDailyCloses, tokenInfo, tokenMetadata, tokenPrices, walletPnl }
-}
-
-function isPlanOrMissing(error) {
-  return error instanceof CoinGeckoError && [400, 401, 403, 404].includes(error.status)
 }
 
 export function toNumber(value) {
