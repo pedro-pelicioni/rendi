@@ -23,14 +23,14 @@ export function useTargets() {
 
 /**
  * Seven daily values for the chart. Daily prices barely change, so a full answer is kept for a while.
- * An answer with no price history (market data was briefly unavailable) is asked for again soon.
+ * An answer the server marks as partial (market data was briefly unavailable) is asked for again soon.
  */
 export function useHistory(wallet: string | undefined) {
   return useQuery({
     enabled: Boolean(wallet),
     queryFn: () => api.history(PREVIEW_WALLET ?? (wallet as string)),
     queryKey: ['history', wallet],
-    refetchInterval: (query) => (query.state.data && query.state.data.tracked.length === 0 ? 30_000 : false),
-    staleTime: (query) => (query.state.data?.tracked.length ? 5 * 60_000 : 0),
+    refetchInterval: (query) => (query.state.data?.partial ? 30_000 : false),
+    staleTime: (query) => (query.state.data?.partial ? 0 : 5 * 60_000),
   })
 }

@@ -82,6 +82,8 @@ export async function getHistory(deps, wallet) {
     attribution: 'Data provided by CoinGecko',
     basis: 'current-holdings',
     days: HISTORY_DAYS,
+    // True when a price history could not be read this time (rate limit, timeout): worth asking again soon.
+    partial: failed > 0,
     points: history.points,
     tracked: history.tracked,
     wallet,

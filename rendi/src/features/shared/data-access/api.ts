@@ -120,6 +120,8 @@ export interface WalletHistory {
   /** The amounts are today's; only the prices move. */
   basis: 'current-holdings'
   days: number
+  /** True when a price history could not be read this time. Older servers do not send it. */
+  partial?: boolean
   points: { date: string; valueUsd: number }[]
   tracked: string[]
   wallet: string

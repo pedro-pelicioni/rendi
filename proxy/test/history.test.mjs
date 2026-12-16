@@ -195,6 +195,7 @@ test('history: a complete answer is cached, a rate-limited one is retried', asyn
 
   const first = await getHistory(deps, 'WALLET')
   assert.deepEqual(first.tracked, [])
+  assert.equal(first.partial, true)
   clock += 5_000
   await getHistory(deps, 'WALLET')
   assert.equal(calls, 1, 'a partial answer is still kept for a few seconds')
@@ -203,6 +204,7 @@ test('history: a complete answer is cached, a rate-limited one is retried', asyn
   clock += 20_000
   const second = await getHistory(deps, 'WALLET')
   assert.deepEqual(second.tracked, ['SOL'])
+  assert.equal(second.partial, false)
   clock += 5 * 60_000
   await getHistory(deps, 'WALLET')
   assert.equal(calls, 2, 'a complete answer is reused')
