@@ -4,7 +4,7 @@ import { test } from 'node:test'
 import { createCache } from '../src/cache.mjs'
 import { createCoinGecko } from '../src/coingecko.mjs'
 import { compareWithMarket, usdToRaw } from '../src/quote.mjs'
-import { assessToken } from '../src/tokencheck.mjs'
+import { assessToken, headline, impersonated } from '../src/tokencheck.mjs'
 import { isSolanaAddress, PAY_WITH, SKR_MINT, SOL_MINT, STABLE_MINTS, TARGETS, USDC_MINT } from '../src/tokens.mjs'
 
 const market = (liquidityUsd) => ({ change24hPct: 0, liquidityUsd, priceUsd: 1, volume24hUsd: 0 })
@@ -59,6 +59,52 @@ test('token check: clean token is ok, concentrated or low-score token warns', ()
   })
   assert.equal(risky.verdict, 'warn')
   assert.deepEqual(risky.flags.filter((flag) => flag.level === 'warn').map((flag) => flag.code), ['liquidity', 'holders', 'score'])
+})
+
+test('token check: copies of well-known tokens are refused as fakes', () => {
+  // Shapes seen on Solana on 2026-12-16: "USDC-SOL" with $70 of liquidity, "SOL-USDC" with $32K and 55 holders.
+  const fake = assessToken({
+    info: { holders: { count: 55, distribution_percentage: { top_10: '100.0001' } }, name: 'SOL-USDC', symbol: 'SOL-USDC' },
+    market: { change24hPct: 0, liquidityUsd: 32_000, priceUsd: 1, volume24hUsd: 335_000 },
+    mint: 'G557w7eM3TzJ8aQtWfKzDe5DrfYRWh65NRtZJ8EuAcJv',
+  })
+  assert.equal(fake.verdict, 'block')
+  assert.equal(fake.headline.label, 'Fake USDC')
+  assert.match(fake.flags[0].text, /real USDC is a different token \(EPjF…Dt1v\)/)
+  assert.deepEqual(
+    fake.flags.map((flag) => flag.code),
+    ['impostor', 'liquidity', 'holders', 'few-holders', 'volume'],
+  )
+  assert.match(fake.flags.find((flag) => flag.code === 'holders').text, /hold 100% of/)
+
+  // A listed token is never called a copy, whatever its symbol.
+  const listed = assessToken({ info: { coingecko_coin_id: 'usd-coin', symbol: 'USDC' }, market: market(5e8), mint: 'other' })
+  assert.notEqual(listed.verdict, 'block')
+})
+
+test('impersonation: whole words of the symbol, whole name only', () => {
+  assert.equal(impersonated({ mint: 'x', symbol: 'USDC-SOL' })?.symbol, 'USDC')
+  assert.equal(impersonated({ mint: 'x', symbol: '$WIF' })?.symbol, 'WIF')
+  assert.equal(impersonated({ mint: 'x', symbol: 'wsol' })?.symbol, 'SOL')
+  assert.equal(impersonated({ mint: 'x', name: 'Usdc', symbol: 'U$D' })?.symbol, 'USDC')
+  assert.equal(impersonated({ mint: 'x', symbol: 'syrupUSDC' }), null)
+  assert.equal(impersonated({ mint: 'x', symbol: 'JitoSOL2' }), null)
+  assert.equal(impersonated({ mint: 'x', name: 'Ray of Light', symbol: 'ROL' }), null)
+  // The real token is not a copy of itself.
+  assert.equal(impersonated({ mint: USDC_MINT, symbol: 'USDC' }), null)
+})
+
+test('headline: the plain verdict a person reads first', () => {
+  assert.equal(headline({ flags: [{ code: 'honeypot', level: 'block' }], known: false, verdict: 'block' }).label, 'Likely a scam')
+  assert.equal(headline({ flags: [{ code: 'liquidity', level: 'block' }], known: false, verdict: 'block' }).label, 'High risk')
+  const twoWarnings = [
+    { code: 'mint', level: 'warn' },
+    { code: 'holders', level: 'warn' },
+  ]
+  assert.equal(headline({ flags: twoWarnings, known: false, verdict: 'warn' }).label, 'Looks like a scam')
+  assert.equal(headline({ flags: twoWarnings, known: true, verdict: 'warn' }).label, 'Be careful')
+  assert.equal(headline({ flags: [], known: true, verdict: 'ok' }).label, 'Looks legitimate')
+  assert.equal(headline({ flags: [], known: false, verdict: 'ok' }).label, 'No red flags found')
 })
 
 test('token check: SOL is always fine', () => {

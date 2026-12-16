@@ -182,6 +182,12 @@ export function flagTitle(flag: TokenFlag) {
       return 'Concentrated ownership'
     case 'honeypot':
       return 'Possible trap'
+    case 'impostor':
+      return 'Copy of a known token'
+    case 'few-holders':
+      return 'Few holders'
+    case 'volume':
+      return 'Suspicious volume'
     case 'liquidity':
       return 'Liquidity'
     case 'mint':

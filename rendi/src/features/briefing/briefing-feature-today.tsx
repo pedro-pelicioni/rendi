@@ -8,6 +8,7 @@ import { useEffect, useMemo } from 'react'
 import { Pressable, RefreshControl, View } from 'react-native'
 
 import { buildNotificationContent } from '@/features/briefing/data-access/briefing-notification'
+import { topMovers } from '@/features/briefing/data-access/movers'
 import { notificationsAllowed, scheduleDailyBriefing } from '@/features/briefing/data-access/notifications'
 import { useBriefing, useHistory } from '@/features/briefing/data-access/use-briefing'
 import { useAppCluster } from '@/features/cluster/data-access/cluster-provider'
@@ -18,7 +19,13 @@ import { RenCard, RenSprite } from '@/features/game/ui/ren'
 import { computeStreak, dateKey, hasFillOn, isDue } from '@/features/plan/data-access/plan-logic'
 import { rememberWallet, useFills, usePlan } from '@/features/plan/data-access/plan-store'
 import { $serverWaking, type Briefing } from '@/features/shared/data-access/api'
-import { formatAmount, formatSignedUsd, formatTime, formatUsd } from '@/features/shared/data-access/format'
+import {
+  formatAmount,
+  formatSignedPct,
+  formatSignedUsd,
+  formatTime,
+  formatUsd,
+} from '@/features/shared/data-access/format'
 import {
   Attribution,
   ChangeText,
@@ -267,18 +274,44 @@ function Worth({
   }, [history, briefing.totalUsd])
   const buyDates = useMemo(() => new Set(fillDates), [fillDates])
   const empty = briefing.holdings.length === 0
+  const movers = topMovers(briefing.holdings)
+  const tone = (usd: number) => (usd >= 0 ? 'up' : 'down')
 
   return (
     <View style={{ gap: 14 }}>
       <View style={{ gap: 4 }}>
         <Figure size="xl">{formatUsd(briefing.totalUsd)}</Figure>
         {changed ? (
-          <View style={{ alignItems: 'baseline', flexDirection: 'row', gap: 10 }}>
-            <Figure tone={briefing.change24hUsd >= 0 ? 'up' : 'down'}>{formatSignedUsd(briefing.change24hUsd)}</Figure>
-            <ChangeText pct={briefing.change24hPct} size="md" />
-            <Txt tone="muted" variant="small">
-              in 24 hours
-            </Txt>
+          <View style={{ gap: 6 }}>
+            <View style={{ alignItems: 'baseline', flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+              <Figure tone={tone(briefing.change24hUsd)}>
+                {`${formatSignedUsd(briefing.change24hUsd)} (${formatSignedPct(briefing.change24hPct)})`}
+              </Figure>
+              <Txt tone="muted" variant="small">
+                whole wallet, last 24 hours
+              </Txt>
+            </View>
+            {/* Which tokens made that change, so the number above is never anonymous. */}
+            {movers.length > 0 ? (
+              <View style={{ alignItems: 'baseline', flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+                <Txt tone="muted" variant="small">
+                  Moved by
+                </Txt>
+                {movers.map((mover, index) => (
+                  <View key={mover.mint} style={{ alignItems: 'baseline', flexDirection: 'row', gap: 5 }}>
+                    <Txt variant="label">{mover.symbol}</Txt>
+                    <Figure size="sm" tone={tone(mover.change24hUsd)}>
+                      {`${formatSignedUsd(mover.change24hUsd)} (${formatSignedPct(mover.change24hPct)})`}
+                    </Figure>
+                    {index < movers.length - 1 ? (
+                      <Txt tone="dim" variant="small">
+                        and
+                      </Txt>
+                    ) : null}
+                  </View>
+                ))}
+              </View>
+            ) : null}
           </View>
         ) : (
           <Txt tone="muted" variant="small">

@@ -72,11 +72,19 @@ export interface TargetsResponse {
   targets: Target[]
 }
 
+export interface TokenHeadline {
+  label: string
+  text: string
+  tone: 'danger' | 'neutral' | 'ok' | 'warn'
+}
+
 export interface TokenCheck {
   change24hPct: number | null
   decimals: number | null
   flags: TokenFlag[]
   gtScore: number | null
+  /** The plain verdict shown first. Older servers do not send it. */
+  headline?: TokenHeadline | null
   holders: { count: number | null; top10Pct: number | null } | null
   imageUrl: string | null
   liquidityUsd: number | null

@@ -17,6 +17,7 @@ import { weeklyMissions, XP } from '@/features/game/data-access/game-logic'
 import { logEvent, useGameEvents } from '@/features/game/data-access/game-store'
 import { computeStreak, type Plan, summarizeFills } from '@/features/plan/data-access/plan-logic'
 import { savePlan, useFills, usePlan } from '@/features/plan/data-access/plan-store'
+import { TokenVerdict } from '@/features/plan/ui/token-verdict'
 import { flagTitle } from '@/features/review/data-access/verdict'
 import { api, type Target, type TokenCheck } from '@/features/shared/data-access/api'
 import { SOL_MINT, USDC_MINT } from '@/features/shared/data-access/config'
@@ -274,9 +275,15 @@ export function PlanFeature() {
         {checked ? (
           <View style={{ gap: 14 }}>
             <Divider />
-            <View style={{ alignItems: 'baseline', flexDirection: 'row', justifyContent: 'space-between' }}>
-              <Txt variant="title">{checked.symbol ?? 'Unknown token'}</Txt>
-              {checked.priceUsd ? <Figure>{formatPrice(checked.priceUsd)}</Figure> : null}
+            <TokenVerdict check={checked} />
+            <View style={{ gap: 2 }}>
+              <View style={{ alignItems: 'baseline', flexDirection: 'row', justifyContent: 'space-between' }}>
+                <Txt variant="title">{checked.symbol ?? 'Unknown token'}</Txt>
+                {checked.priceUsd ? <Figure>{formatPrice(checked.priceUsd)}</Figure> : null}
+              </View>
+              <Txt numberOfLines={1} tone="muted" variant="small">
+                {`${checked.name ?? 'No name'} · ${checked.mint.slice(0, 4)}…${checked.mint.slice(-4)}`}
+              </Txt>
             </View>
             {checked.flags.map((flag) => (
               <CheckRow detail={flag.text} key={flag.code} level={flag.level} title={flagTitle(flag)} />

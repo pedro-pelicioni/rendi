@@ -25,6 +25,28 @@ export const TARGETS = [
   { mint: 'Xsc9qvGR1efVDFGLrVsmkzv3qi45LTBjeUKSPmx9qEh', symbol: 'NVDAx', name: 'NVIDIA xStock', decimals: 8, kind: 'stock' },
 ]
 
+/**
+ * The real addresses of the tokens scammers copy most. A token whose symbol reuses one of these names at another
+ * address, and that Coingecko does not list, is an impostor. Every address was checked on Coingecko's onchain
+ * token info (listed coin id and GeckoTerminal verified) on 2026-12-16.
+ */
+export const WELL_KNOWN = new Map([
+  ['SOL', SOL_MINT],
+  ['WSOL', SOL_MINT],
+  ['USDC', USDC_MINT],
+  ['USDT', USDT_MINT],
+  ['PYUSD', '2b1kV6DkPAnxd5ixfnxCpjxmKwqjjaYmCZfHsFu24GXo'],
+  ['SKR', SKR_MINT],
+  ['JUP', 'JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN'],
+  ['JITOSOL', 'J1toso1uCk3RLmjorhTtrVwY9HJ7X8V9yYac6Y7kGCPn'],
+  ['MSOL', 'mSoLzYCxHdYgdzU16g5QSh3i5K3z3KZK7ytfqcJm7So'],
+  ['JTO', 'jtojtomepa8beP8AuQc6eXt5FriJwfFMwQx2v2f9mCL'],
+  ['BONK', 'DezXAZ8z7PnrnRJjz3wXBoRgixCa6xjnB7YaB1pPB263'],
+  ['WIF', 'EKpQGSJtjMFqKZ9KQanSqYXRcF8fBopzLHYxdM65zcjm'],
+  ['PYTH', 'HZ1JovNiVvGrGNiiYvEozEVgZ58xaU3RKwX8eACQBCt3'],
+  ['RAY', '4k3Dyjzvzp8eMZWUXbBCjEvwSkkk59S5iCNLY3QrkX6R'],
+])
+
 /** What a daily buy can be paid with. */
 export const PAY_WITH = [
   { mint: USDC_MINT, symbol: 'USDC', name: 'USD Coin', decimals: 6 },
