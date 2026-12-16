@@ -7,19 +7,14 @@ import {
   assertIsTransactionWithBlockhashLifetime,
   assertIsTransactionWithinSizeLimit,
   compileTransaction,
-  compileTransactionMessage,
   createTransactionMessage,
-  getBase64Decoder,
-  getCompiledTransactionMessageEncoder,
   getSignatureFromTransaction,
   getTransactionCodec,
   pipe,
   setTransactionMessageFeePayer,
   setTransactionMessageLifetimeUsingBlockhash,
-  type TransactionMessageBytesBase64,
 } from '@solana/kit'
 import { getAddMemoInstruction } from '@solana-program/memo'
-import { assertCanPayTransactionFee } from './assert-can-pay-transaction-fee'
 
 export async function executeWalletSignTransaction({
   account,
@@ -41,18 +36,7 @@ export async function executeWalletSignTransaction({
     (transactionMessage) =>
       appendTransactionMessageInstruction(getAddMemoInstruction({ memo: text }), transactionMessage),
   )
-  const encodedMessage = getCompiledTransactionMessageEncoder().encode(compileTransactionMessage(message))
-  const [{ value: balance }, { value: fee }] = await Promise.all([
-    client.rpc.getBalance(feePayer, { commitment: 'confirmed' }).send(),
-    client.rpc
-      .getFeeForMessage(getBase64Decoder().decode(encodedMessage) as TransactionMessageBytesBase64, {
-        commitment: 'confirmed',
-      })
-      .send(),
-  ])
-
-  assertCanPayTransactionFee({ balance, fee })
-
+  // This transaction is signed and never sent, so no fee is ever charged: an empty wallet can sign it too.
   const transaction = compileTransaction(message)
   const signedTransactionResult = await signTransactions(transaction)
   const transactionCodec = getTransactionCodec()

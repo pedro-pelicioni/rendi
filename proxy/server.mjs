@@ -163,7 +163,14 @@ const server = createServer(async (request, response) => {
     return response.end(appIcon())
   }
   if (request.method === 'GET' && path === '/.well-known/assetlinks.json') {
-    return send(response, 200, assetLinks(parseFingerprints(env.ANDROID_CERT_SHA256)))
+    // Wallets check this with a strict reader: the type has to be exactly "application/json", with no
+    // charset after it, or the app is shown as unverified.
+    response.writeHead(200, {
+      'access-control-allow-origin': '*',
+      'cache-control': 'public, max-age=300',
+      'content-type': 'application/json',
+    })
+    return response.end(JSON.stringify(assetLinks(parseFingerprints(env.ANDROID_CERT_SHA256))))
   }
 
   const ip = String(request.headers['x-forwarded-for'] ?? request.socket.remoteAddress ?? '').split(',')[0].trim()
