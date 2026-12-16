@@ -1,5 +1,6 @@
 import { atom } from 'nanostores'
 
+import type { AskTurn } from '@/features/ask/data-access/ask-logic'
 import { PROXY_URL } from '@/features/shared/data-access/config'
 import type { ProfileId, YieldRisk } from '@/features/investor/data-access/investor-profile'
 import type { TokenFlag } from '@/features/review/data-access/verdict'
@@ -271,7 +272,66 @@ async function get<T>(path: string, params: Record<string, number | string> = {}
   }
 }
 
+/**
+ * A question for the server. Sent again only when no answer arrived at all; a server error is shown, never
+ * retried, so one question is never asked twice.
+ */
+async function post<T>(path: string, body: unknown): Promise<T> {
+  for (let attempt = 0; ; attempt += 1) {
+    const abort = new AbortController()
+    const attemptTimer = setTimeout(() => abort.abort(), ATTEMPT_TIMEOUT_MS)
+    let response: Response
+    try {
+      response = await fetch(`${PROXY_URL}${path}`, {
+        body: JSON.stringify(body),
+        headers: { accept: 'application/json', 'content-type': 'application/json' },
+        method: 'POST',
+        signal: abort.signal,
+      })
+    } catch {
+      if (attempt === 0) {
+        await wait(RETRY_DELAYS_MS[0])
+        continue
+      }
+      throw new ApiError('Could not reach the Rendi server. Check your connection.', 'network', 0)
+    } finally {
+      clearTimeout(attemptTimer)
+    }
+    const json = (await response.json().catch(() => null)) as { error?: { code?: string; message?: string } } | null
+    if (!response.ok || !json) {
+      throw new ApiError(
+        json?.error?.message ?? `Server error (${response.status}).`,
+        json?.error?.code ?? 'server',
+        response.status,
+      )
+    }
+    return json as T
+  }
+}
+
+/** What the app tells Ren about the game: numbers and short words only. */
+export interface AskGame {
+  achievements: string[]
+  buys: number
+  level: number
+  planToken: string | null
+  profileName: string | null
+  refused: number
+  streakDays: number
+  title: string
+  vault: { daysKept: number; keyPaidBackPct: number; open: boolean; principalUsd: number }
+  xp: number
+}
+
+export interface AskReply {
+  answer: string
+  asOf: string
+  model: string
+}
+
 export const api = {
+  ask: (body: { game: AskGame; messages: AskTurn[]; profile: ProfileId; wallet: string }) =>
+    post<AskReply>('/v1/ask', body),
   briefing: (wallet: string) => get<Briefing>('/v1/briefing', { wallet }),
   history: (wallet: string) => get<WalletHistory>('/v1/history', { wallet }),
   quote: (params: { amountUsd: number; inputMint: string; outputMint: string; wallet: string }) =>

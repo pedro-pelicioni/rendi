@@ -6,6 +6,7 @@
 import type { Fill } from '@/features/plan/data-access/plan-logic'
 
 export type GameEventKind =
+  | 'ask'
   | 'check-in'
   | 'deposit'
   | 'notifications-on'
@@ -23,6 +24,7 @@ export interface GameEvent {
 }
 
 export const XP = {
+  ask: 5,
   buy: 50,
   checkIn: 5,
   deposit: 30,
@@ -48,7 +50,7 @@ export const ONCE: readonly GameEventKind[] = [
   'vault-key',
 ]
 /** Kinds that count a few times a day at most, so repeating an action cannot farm XP. */
-export const DAILY_CAP: Partial<Record<GameEventKind, number>> = { 'check-in': 1, shield: 1, 'token-check': 3 }
+export const DAILY_CAP: Partial<Record<GameEventKind, number>> = { ask: 1, 'check-in': 1, shield: 1, 'token-check': 3 }
 
 export const FORGE_STEPS = [0, 7, 30, 90] as const
 export const SHIELD_STEPS = [0, 5, 20, 60] as const
@@ -147,6 +149,7 @@ export function summarizeGame(fills: Fill[], events: GameEvent[]): GameState {
     { count: count('shield'), label: 'Transactions the shield refused', xp: count('shield') * XP.shield },
     { count: count('token-check'), label: 'Tokens checked before buying', xp: count('token-check') * XP.tokenCheck },
     { count: count('check-in'), label: 'Days you opened Rendi', xp: count('check-in') * XP.checkIn },
+    { count: count('ask'), label: 'Days you asked Ren', xp: count('ask') * XP.ask },
     { count: count('sign-in'), label: 'Wallet verified', xp: count('sign-in') * XP.signIn },
     { count: count('plan-set'), label: 'Daily buy set up', xp: count('plan-set') * XP.planSet },
     { count: count('profile'), label: 'Investor profile taken', xp: count('profile') * XP.profile },

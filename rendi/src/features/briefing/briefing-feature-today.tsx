@@ -36,6 +36,7 @@ import {
   LevelChip,
   Notice,
   Panel,
+  PixelText,
   PrimaryButton,
   Screen,
   SectionTitle,
@@ -45,6 +46,7 @@ import {
   Txt,
 } from '@/features/shared/ui/kit'
 import { Mark } from '@/features/shared/ui/mark'
+import { PixelBox } from '@/features/shared/ui/pixel'
 import { color } from '@/features/shared/ui/theme'
 import { WalletChart } from '@/features/shared/ui/wallet-chart'
 import { markSignedIn, useSignedInAt } from '@/features/wallet/data-access/sign-in-store'
@@ -202,6 +204,26 @@ function Home({ account, wallet }: { account: Account; wallet: Wallet }) {
 
       <Pressable accessibilityHint="Opens your base" accessibilityRole="link" onPress={() => router.navigate('/base')}>
         <RenCard game={game} ren={ren} />
+      </Pressable>
+
+      <Pressable
+        accessibilityHint="Opens the chat with Ren"
+        accessibilityRole="button"
+        onPress={() => router.navigate('/ask')}
+      >
+        {({ pressed }) => (
+          <PixelBox edge={pressed ? color.text : color.accent} fill={color.accentWash} padding={12}>
+            <View style={{ alignItems: 'center', flexDirection: 'row', gap: 12 }}>
+              <PixelText size={17} tone="accent">
+                Ask Ren
+              </PixelText>
+              <Txt numberOfLines={2} style={{ flex: 1 }} tone="soft" variant="small">
+                Why did it move? What is risky? Ask about your wallet in any language.
+              </Txt>
+              <Ionicons color={color.accent} name="chatbubble-ellipses" size={22} />
+            </View>
+          </PixelBox>
+        )}
       </Pressable>
 
       {/* The wallet's numbers need market data. Level, the free signature and today's mission do not,
