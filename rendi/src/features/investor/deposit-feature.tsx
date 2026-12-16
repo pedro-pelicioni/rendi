@@ -352,9 +352,11 @@ function DepositInto({
           value={text}
         />
         <Txt tone={problem && text ? 'down' : 'muted'} variant="small">
-          {problem && text
-            ? problem
-            : `About ${formatUsd(amount * assetPriceUsd * (pool.apy / 100))} a year at today's rate.`}
+          {!text
+            ? 'Pick or type an amount.'
+            : problem
+              ? problem
+              : `About ${formatUsd(amount * assetPriceUsd * (pool.apy / 100))} a year at today's rate.`}
         </Txt>
       </Panel>
 
