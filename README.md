@@ -173,7 +173,12 @@ npx expo prebuild --platform android
 The release build is signed with the keystore named in `~/.gradle/gradle.properties`
 (`RENDI_RELEASE_STORE_FILE`, `RENDI_RELEASE_STORE_PASSWORD`, `RENDI_RELEASE_KEY_ALIAS`,
 `RENDI_RELEASE_KEY_PASSWORD`); see [`rendi/plugins/with-release-signing.js`](rendi/plugins/with-release-signing.js).
-The keystore is never in this repository.
+`bash rendi/scripts/make-release-key.sh` creates that keystore in `~/.rendi` with a random password and
+adds the four lines for you. The keystore is never in this repository. Without those lines the build
+falls back to the debug key, which is fine for trying a release build on an emulator.
+
+Code shrinking (R8) is off for release builds: with it on, the app crashed at launch because the
+constructor WorkManager needs was removed.
 
 ## Tests
 
