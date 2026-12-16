@@ -198,7 +198,8 @@ function describeFailure(err: unknown, logs: string[]) {
   if (text.includes('slippage') || text.includes('exceedsdesiredslippagelimit')) {
     return 'the price moved more than the allowed slippage.'
   }
-  if (err === 'AccountNotFound') {
+  // What Solana answers when the wallet paying the fee is empty or does not exist on chain yet.
+  if (err === 'AccountNotFound' || err === 'InvalidAccountForFee') {
     return 'your wallet has no SOL to pay the network fee.'
   }
   return typeof err === 'string' ? err : JSON.stringify(err)

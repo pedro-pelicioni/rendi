@@ -3,3 +3,88 @@
 
 @import 'heroui-native/styles';
 @source '../node_modules/heroui-native/lib';
+
+/*
+ * Rendi's palette for the component library: black, white type, one orange accent.
+ * The same values are set for both variants so the app looks the same whatever the phone's setting is.
+ * Keep in step with src/features/shared/ui/theme.ts.
+ */
+@layer theme {
+  :root {
+    @variant light {
+      --background: #000000;
+      --foreground: #ededed;
+      --surface: #0d0d0d;
+      --surface-foreground: #ededed;
+      --surface-secondary: #161616;
+      --surface-secondary-foreground: #ededed;
+      --surface-tertiary: #1c1c1c;
+      --surface-tertiary-foreground: #ededed;
+      --overlay: #161616;
+      --overlay-foreground: #ededed;
+      --backdrop: rgba(0, 0, 0, 0.6);
+      --muted: #8a8a8a;
+      --default: #1c1c1c;
+      --default-foreground: #ededed;
+      --accent: #ff8a1f;
+      --accent-foreground: #1a0d00;
+      --field-background: #0d0d0d;
+      --field-foreground: #ededed;
+      --field-placeholder: #6b6b6b;
+      --field-border: #2a2a2a;
+      --success: #3fcf8e;
+      --success-foreground: #04170e;
+      --warning: #e0a23a;
+      --warning-foreground: #1c1203;
+      --danger: #e5645c;
+      --danger-foreground: #1c0605;
+      --segment: #1c1c1c;
+      --segment-foreground: #ededed;
+      --border: #2a2a2a;
+      --separator: #2a2a2a;
+      --focus: #ff8a1f;
+      --link: #ededed;
+      --surface-shadow: 0 0 0 1px rgba(255, 255, 255, 0.08);
+      --overlay-shadow: 0 0 0 1px rgba(255, 255, 255, 0.1);
+      --field-shadow: 0 0 0 1px rgba(255, 255, 255, 0.1);
+    }
+
+    @variant dark {
+      --background: #000000;
+      --foreground: #ededed;
+      --surface: #0d0d0d;
+      --surface-foreground: #ededed;
+      --surface-secondary: #161616;
+      --surface-secondary-foreground: #ededed;
+      --surface-tertiary: #1c1c1c;
+      --surface-tertiary-foreground: #ededed;
+      --overlay: #161616;
+      --overlay-foreground: #ededed;
+      --backdrop: rgba(0, 0, 0, 0.6);
+      --muted: #8a8a8a;
+      --default: #1c1c1c;
+      --default-foreground: #ededed;
+      --accent: #ff8a1f;
+      --accent-foreground: #1a0d00;
+      --field-background: #0d0d0d;
+      --field-foreground: #ededed;
+      --field-placeholder: #6b6b6b;
+      --field-border: #2a2a2a;
+      --success: #3fcf8e;
+      --success-foreground: #04170e;
+      --warning: #e0a23a;
+      --warning-foreground: #1c1203;
+      --danger: #e5645c;
+      --danger-foreground: #1c0605;
+      --segment: #1c1c1c;
+      --segment-foreground: #ededed;
+      --border: #2a2a2a;
+      --separator: #2a2a2a;
+      --focus: #ff8a1f;
+      --link: #ededed;
+      --surface-shadow: 0 0 0 1px rgba(255, 255, 255, 0.08);
+      --overlay-shadow: 0 0 0 1px rgba(255, 255, 255, 0.1);
+      --field-shadow: 0 0 0 1px rgba(255, 255, 255, 0.1);
+    }
+  }
+}

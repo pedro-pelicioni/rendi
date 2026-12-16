@@ -20,9 +20,9 @@ export function ToolsFeatureSignTransaction({
 
   return (
     <ToolsUiActionCard
-      actionLabel="Sign Transaction"
+      actionLabel="Sign transaction"
       defaultText="Hello Solana!"
-      description="Create a memo transaction and request a wallet signature."
+      description="Sign a transaction that only carries this note. It is signed, not sent, so it costs nothing."
       isLoading={isPending}
       onSubmit={async (text) => {
         const signature = await mutateAsync(text)
@@ -33,7 +33,7 @@ export function ToolsFeatureSignTransaction({
           title: 'Transaction signed',
         }
       }}
-      title="Sign Transaction"
+      title="Sign a transaction"
     />
   )
 }

@@ -17,9 +17,9 @@ export function ToolsFeatureSignIn({
 
   return (
     <ToolsUiActionCard
-      actionLabel="Sign In"
-      defaultText="We hope you enjoy your stay!"
-      description="Create and sign a Solana Sign-In payload."
+      actionLabel="Sign in"
+      defaultText="Sign in to Rendi."
+      description="Prove this wallet is yours by signing a short statement. Free: nothing is sent to the network."
       isLoading={isPending}
       onSubmit={async (statement) => {
         const result = await mutateAsync(statement)
@@ -30,7 +30,7 @@ export function ToolsFeatureSignIn({
           title: 'Signed in',
         }
       }}
-      title="Sign In"
+      title="Sign in with wallet"
     />
   )
 }

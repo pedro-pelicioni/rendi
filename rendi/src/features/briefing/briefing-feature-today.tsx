@@ -1,69 +1,128 @@
 import Ionicons from '@expo/vector-icons/Ionicons'
+import { useStore } from '@nanostores/react'
 import type { Account, useMobileWallet as UseMobileWallet } from '@wallet-ui/react-native-kit'
 import { useMobileWallet } from '@wallet-ui/react-native-kit'
-import { Link } from 'expo-router'
-import { Button } from 'heroui-native/button'
-import { Card } from 'heroui-native/card'
-import { useEffect } from 'react'
-import { RefreshControl, ScrollView, Text, View } from 'react-native'
+import * as Haptics from 'expo-haptics'
+import { useRouter } from 'expo-router'
+import { useEffect, useMemo } from 'react'
+import { Pressable, RefreshControl, View } from 'react-native'
 
 import { buildNotificationContent } from '@/features/briefing/data-access/briefing-notification'
 import { notificationsAllowed, scheduleDailyBriefing } from '@/features/briefing/data-access/notifications'
-import { useBriefing } from '@/features/briefing/data-access/use-briefing'
+import { useBriefing, useHistory } from '@/features/briefing/data-access/use-briefing'
+import { useAppCluster } from '@/features/cluster/data-access/cluster-provider'
+import { XP } from '@/features/game/data-access/game-logic'
+import { logEvent, useGame } from '@/features/game/data-access/game-store'
 import { computeStreak, dateKey, hasFillOn, isDue } from '@/features/plan/data-access/plan-logic'
 import { rememberWallet, useFills, usePlan } from '@/features/plan/data-access/plan-store'
-import type { Briefing } from '@/features/shared/data-access/api'
+import { $serverWaking, type Briefing } from '@/features/shared/data-access/api'
 import { formatAmount, formatSignedUsd, formatTime, formatUsd } from '@/features/shared/data-access/format'
-import { Attribution, BodyText, ChangeText, COLORS, SectionTitle, TokenAvatar } from '@/features/shared/ui/pocket-ui'
-import { useTheme } from '@/features/shell/data-access/use-theme'
+import {
+  Attribution,
+  ChangeText,
+  Divider,
+  Figure,
+  GhostButton,
+  LevelChip,
+  Notice,
+  Panel,
+  PrimaryButton,
+  Screen,
+  SectionTitle,
+  ShareBar,
+  Tag,
+  TokenAvatar,
+  Txt,
+  XpBar,
+} from '@/features/shared/ui/kit'
+import { Mark } from '@/features/shared/ui/mark'
+import { color } from '@/features/shared/ui/theme'
+import { WalletChart } from '@/features/shared/ui/wallet-chart'
+import { markSignedIn, useSignedInAt } from '@/features/wallet/data-access/sign-in-store'
+import { useGetPrimarySkrDomain } from '@/features/wallet/data-access/use-get-primary-skr-domain'
 import { useHasSeekerGenesisToken } from '@/features/wallet/data-access/use-has-seeker-genesis-token'
+import { useWalletSignIn } from '@/features/wallet/data-access/use-wallet-sign-in'
 import { WalletUiConnectButton } from '@/features/wallet/ui/wallet-ui-connect-button'
-import { WalletUiStatusAlert } from '@/features/wallet/ui/wallet-ui-status-alert'
+import { ellipsify } from '@/features/wallet/util/ellipsify'
 import { formatError } from '@/features/wallet/util/format-error'
-import { WalletFeatureAccount } from '@/features/wallet/wallet-feature-account'
 
 const MAX_HOLDINGS = 8
+const SIGN_IN_STATEMENT = 'Sign in to Rendi. This proves the wallet is yours. It is free and moves no funds.'
+
+type Wallet = ReturnType<typeof UseMobileWallet>
 
 export function BriefingFeatureToday() {
   const wallet = useMobileWallet()
-  return wallet.account ? <Connected account={wallet.account} wallet={wallet} /> : <Welcome connect={wallet.connect} />
+  return wallet.account ? <Home account={wallet.account} wallet={wallet} /> : <Welcome connect={wallet.connect} />
 }
+
+const FACTS = [
+  {
+    text: 'What you hold, what it is worth and what moved it, priced by CoinGecko every morning.',
+    title: 'Your wallet, read for you',
+  },
+  {
+    text: 'Rendi runs the transaction first and shows what really leaves and enters your wallet. If the price is off, it refuses.',
+    title: 'One small buy, checked before you sign',
+  },
+  {
+    text: 'Each day you sign adds to your level and your base. Seeker owners get one day off a week.',
+    title: 'Progress that is yours',
+  },
+]
 
 function Welcome({ connect }: { connect: () => Promise<unknown> }) {
   return (
-    <ScrollView
-      className="flex-1 bg-white dark:bg-black"
-      contentContainerClassName="flex-grow justify-center gap-8 px-6 py-10"
-    >
-      <View className="gap-3">
-        <Text className="text-4xl font-bold text-neutral-900 dark:text-white">Know your money before coffee.</Text>
-        <BodyText>
-          Every morning Rendi tells you what your Solana wallet is worth, what moved it, and has one small buy ready for
-          you.
-        </BodyText>
-        <BodyText>
-          Before you sign, it runs the transaction and shows what really leaves and enters your wallet, checked against
-          the market price.
-        </BodyText>
+    <Screen inset>
+      <View style={{ gap: 30, paddingTop: 36 }}>
+        <View style={{ alignItems: 'center', flexDirection: 'row', gap: 10 }}>
+          <Mark size={30} />
+          <Txt variant="title">Rendi</Txt>
+        </View>
+        <Txt variant="hero">Build a habit your wallet can show for it.</Txt>
+        <View style={{ gap: 16 }}>
+          {FACTS.map((fact, index) => (
+            <View key={fact.title} style={{ gap: 16 }}>
+              {index > 0 ? <Divider /> : null}
+              <View style={{ gap: 4 }}>
+                <Txt variant="heading">{fact.title}</Txt>
+                <Txt tone="muted">{fact.text}</Txt>
+              </View>
+            </View>
+          ))}
+        </View>
+        <View style={{ gap: 12 }}>
+          <WalletUiConnectButton connect={connect} />
+          <Txt style={{ textAlign: 'center' }} tone="dim" variant="small">
+            Rendi never holds your keys or your funds.
+          </Txt>
+        </View>
+        <Attribution />
       </View>
-      <WalletUiConnectButton connect={connect} size="lg">
-        Connect wallet
-      </WalletUiConnectButton>
-      <Attribution />
-    </ScrollView>
+    </Screen>
   )
 }
 
-function Connected({ account, wallet }: { account: Account; wallet: ReturnType<typeof UseMobileWallet> }) {
-  const { tintColor } = useTheme()
+function Home({ account, wallet }: { account: Account; wallet: Wallet }) {
+  const router = useRouter()
   const briefing = useBriefing(account.address)
+  const history = useHistory(account.address)
   const plan = usePlan()
   const fills = useFills()
+  const game = useGame()
+  const waking = useStore($serverWaking)
   const { data: isSeeker } = useHasSeekerGenesisToken(account.address)
+  const { data: skrName } = useGetPrimarySkrDomain(account.address)
 
   useEffect(() => {
     rememberWallet(account.address)
   }, [account.address])
+
+  // Reading today's numbers is the daily check-in.
+  const loaded = briefing.isSuccess
+  useEffect(() => {
+    if (loaded) logEvent('check-in')
+  }, [loaded])
 
   // Every time fresh numbers arrive, tomorrow morning's notification is rewritten with them.
   const notification = briefing.data?.notification
@@ -77,147 +136,223 @@ function Connected({ account, wallet }: { account: Account; wallet: ReturnType<t
   }, [notification, plan, fills])
 
   return (
-    <ScrollView
-      className="flex-1 bg-white dark:bg-black"
-      contentContainerClassName="gap-6 px-4 py-2 pb-10"
+    <Screen
+      inset
       refreshControl={
         <RefreshControl
-          onRefresh={() => void briefing.refetch()}
+          colors={[color.accent]}
+          onRefresh={() => {
+            void briefing.refetch()
+            void history.refetch()
+          }}
+          progressBackgroundColor={color.surfaceHigh}
           refreshing={briefing.isRefetching}
-          tintColor={tintColor}
+          tintColor={color.accent}
         />
       }
     >
-      <WalletFeatureAccount account={account} disconnect={wallet.disconnect} />
+      <View style={{ alignItems: 'center', flexDirection: 'row', gap: 12 }}>
+        <View style={{ flex: 1, gap: 2 }}>
+          <Txt numberOfLines={1} variant="heading">
+            {skrName ?? ellipsify(account.address)}
+          </Txt>
+          <View style={{ alignItems: 'center', flexDirection: 'row', gap: 6 }}>
+            {isSeeker ? <Ionicons color={color.up} name="checkmark-circle" size={14} /> : null}
+            <Txt tone="muted" variant="small">
+              {isSeeker ? 'Seeker verified' : (account.label ?? 'Wallet connected')}
+            </Txt>
+          </View>
+        </View>
+        <Pressable accessibilityRole="link" hitSlop={8} onPress={() => router.navigate('/base')}>
+          <LevelChip level={game.level} />
+        </Pressable>
+      </View>
 
       {briefing.isPending ? (
-        <Card className="gap-2 p-5">
-          <SectionTitle>Today</SectionTitle>
-          <BodyText muted>{"Reading your wallet and today's prices…"}</BodyText>
-        </Card>
+        <Panel>
+          <Txt variant="heading">{waking ? 'Waking the server' : 'Reading your wallet'}</Txt>
+          <Txt tone="muted" variant="small">
+            {waking
+              ? 'The first load of the day can take up to a minute. It is fast after that.'
+              : "Fetching your balances and today's prices."}
+          </Txt>
+        </Panel>
       ) : briefing.isError ? (
-        <View className="gap-3">
-          <WalletUiStatusAlert
-            description={formatError(briefing.error)}
-            status="danger"
-            title="Could not load your briefing"
-          />
-          <Button variant="outline" onPress={() => void briefing.refetch()}>
-            Try again
-          </Button>
-        </View>
+        <Notice
+          action={<GhostButton label="Try again" onPress={() => void briefing.refetch()} />}
+          text={formatError(briefing.error)}
+          title="Could not load your wallet"
+        />
       ) : (
         <>
-          <Summary briefing={briefing.data} />
-          <TodayAction isSeeker={Boolean(isSeeker)} />
+          <Worth
+            briefing={briefing.data}
+            fillDates={fills.map((fill) => fill.date)}
+            history={history.data && history.data.tracked.length > 0 ? history.data.points : undefined}
+          />
+          <Pressable accessibilityRole="link" onPress={() => router.navigate('/base')}>
+            <Panel>
+              <XpBar floor={game.levelFloorXp} level={game.level} next={game.nextLevelXp} xp={game.xp} />
+            </Panel>
+          </Pressable>
+          <VerifyWallet account={account} wallet={wallet} />
+          <TodayMission isSeeker={Boolean(isSeeker)} />
           <Holdings briefing={briefing.data} />
-          <Insights briefing={briefing.data} />
+          <WhatChanged briefing={briefing.data} />
+          <Attribution asOf={briefing.data.asOf} />
         </>
       )}
 
-      <Link asChild href="./activity">
-        <Button variant="outline">
-          <View className="flex-row items-center justify-center gap-2">
-            <Ionicons color={tintColor} name="time-outline" size={18} />
-            <Button.Label>Activity</Button.Label>
-          </View>
-        </Button>
-      </Link>
-    </ScrollView>
+      <GhostButton icon="time-outline" label="Activity" onPress={() => router.navigate('/activity')} />
+    </Screen>
   )
 }
 
-function Summary({ briefing }: { briefing: Briefing }) {
+/** What the wallet is worth now, how it moved today, and the last seven days. */
+function Worth({
+  briefing,
+  fillDates,
+  history,
+}: {
+  briefing: Briefing
+  fillDates: string[]
+  history: { date: string; valueUsd: number }[] | undefined
+}) {
   const changed = Math.abs(briefing.change24hUsd) >= 0.01
+  // The server counts days in UTC. The chart is labelled in the phone's days, ending today,
+  // so a buy signed this evening lands on today's point.
+  const points = useMemo(() => {
+    if (!history) return []
+    const today = new Date()
+    return history.map((point, index) => {
+      const day = new Date(today.getFullYear(), today.getMonth(), today.getDate() - (history.length - 1 - index))
+      // The last point is now: it always matches the number above the chart.
+      const isLast = index === history.length - 1
+      return { date: dateKey(day), valueUsd: isLast ? briefing.totalUsd : point.valueUsd }
+    })
+  }, [history, briefing.totalUsd])
+  const buyDates = useMemo(() => new Set(fillDates), [fillDates])
+  const empty = briefing.holdings.length === 0
+
   return (
-    <Card className="gap-4 p-5">
-      <View className="gap-1">
-        <SectionTitle>Today</SectionTitle>
-        <Text className="text-5xl font-bold text-neutral-900 dark:text-white">{formatUsd(briefing.totalUsd)}</Text>
+    <View style={{ gap: 14 }}>
+      <View style={{ gap: 4 }}>
+        <Figure size="xl">{formatUsd(briefing.totalUsd)}</Figure>
         {changed ? (
-          <View className="flex-row items-center gap-2">
-            <Text
-              className="text-base font-semibold"
-              style={{ color: briefing.change24hUsd >= 0 ? COLORS.up : COLORS.down }}
-            >
-              {formatSignedUsd(briefing.change24hUsd)}
-            </Text>
-            <ChangeText className="text-base" pct={briefing.change24hPct} />
-            <Text className="text-sm text-neutral-500 dark:text-neutral-400">in 24 hours</Text>
+          <View style={{ alignItems: 'baseline', flexDirection: 'row', gap: 10 }}>
+            <Figure tone={briefing.change24hUsd >= 0 ? 'up' : 'down'}>{formatSignedUsd(briefing.change24hUsd)}</Figure>
+            <ChangeText pct={briefing.change24hPct} size="md" />
+            <Txt tone="muted" variant="small">
+              in 24 hours
+            </Txt>
           </View>
-        ) : null}
+        ) : (
+          <Txt tone="muted" variant="small">
+            {empty ? 'Add SOL or USDC to this wallet to get started.' : 'No change in 24 hours.'}
+          </Txt>
+        )}
       </View>
-      {briefing.lines.length > 0 ? (
-        <View className="gap-2">
-          {briefing.lines.map((line) => (
-            <BodyText key={line}>{line}</BodyText>
-          ))}
+      {!empty && points.length > 1 ? (
+        <View style={{ gap: 6 }}>
+          <WalletChart buyDates={buyDates} points={points} />
+          <Txt tone="dim" variant="small">
+            {"What you hold today, valued at each of the last 7 days' prices."}
+          </Txt>
         </View>
-      ) : (
-        <BodyText>{briefing.headline}</BodyText>
-      )}
-      {briefing.unpricedCount > 0 ? (
-        <BodyText muted>
-          {`${briefing.unpricedCount} token${briefing.unpricedCount === 1 ? ' has' : 's have'} no market price and ${briefing.unpricedCount === 1 ? 'is' : 'are'} not counted.`}
-        </BodyText>
       ) : null}
-      <Attribution asOf={briefing.asOf} />
-    </Card>
+    </View>
+  )
+}
+
+/** A free signature: proves the wallet is the user's without spending anything. */
+function VerifyWallet({ account, wallet }: { account: Account; wallet: Wallet }) {
+  const { cluster } = useAppCluster()
+  const signedInAt = useSignedInAt(account.address)
+  const signIn = useWalletSignIn({ account, cluster: cluster.id, signIn: wallet.signIn })
+  if (signedInAt) return null
+
+  return (
+    <Panel>
+      <View style={{ gap: 4 }}>
+        <Txt variant="heading">Verify this wallet</Txt>
+        <Txt tone="muted" variant="small">
+          Sign a message to prove the wallet is yours. It is free and nothing leaves your wallet.
+        </Txt>
+      </View>
+      <GhostButton
+        disabled={signIn.isPending}
+        hint={signIn.isPending ? undefined : `+${XP.signIn} XP`}
+        label={signIn.isPending ? 'Waiting for your wallet…' : 'Sign in with wallet'}
+        onPress={() =>
+          signIn.mutate(SIGN_IN_STATEMENT, {
+            onSuccess: () => {
+              markSignedIn(account.address)
+              logEvent('sign-in')
+              void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => undefined)
+            },
+          })
+        }
+      />
+      {signIn.isError ? <Notice text={formatError(signIn.error)} title="Not signed" /> : null}
+    </Panel>
   )
 }
 
 /** The one thing to do today: set a plan, review the buy, or see that it is done. */
-function TodayAction({ isSeeker }: { isSeeker: boolean }) {
+function TodayMission({ isSeeker }: { isSeeker: boolean }) {
+  const router = useRouter()
   const plan = usePlan()
   const fills = useFills()
   const now = new Date()
   const streak = computeStreak(fills, now, { graceDay: isSeeker })
   const doneToday = hasFillOn(fills, dateKey(now))
+  const streakTag = streak > 0 ? <Tag label={`${streak}-day streak`} tone="accent" /> : null
 
   if (!plan?.enabled) {
     return (
-      <Card className="gap-3 p-5">
-        <SectionTitle>Your daily buy</SectionTitle>
-        <BodyText>
-          Pick a token and a small amount. Rendi prepares the buy each morning and you approve it with one tap.
-        </BodyText>
-        <Link asChild href="/plan">
-          <Button>Set up a daily buy</Button>
-        </Link>
-      </Card>
+      <Panel tone="accent">
+        <SectionTitle>{"Today's mission"}</SectionTitle>
+        <View style={{ gap: 4 }}>
+          <Txt variant="title">Set up your daily buy</Txt>
+          <Txt tone="soft" variant="small">
+            Pick a token and a small amount. Rendi prepares the buy each morning and you approve it yourself.
+          </Txt>
+        </View>
+        <PrimaryButton hint={`+${XP.planSet} XP`} label="Choose a token" onPress={() => router.navigate('/plan')} />
+      </Panel>
     )
   }
 
   const amount = formatUsd(plan.amountUsd)
+  if (doneToday) {
+    return (
+      <Panel>
+        <SectionTitle right={streakTag}>{"Today's mission"}</SectionTitle>
+        <View style={{ alignItems: 'center', flexDirection: 'row', gap: 10 }}>
+          <Ionicons color={color.up} name="checkmark-circle" size={24} />
+          <Txt variant="title">Done for today</Txt>
+        </View>
+        <Txt tone="muted" variant="small">
+          {`Next ${amount} of ${plan.buySymbol} tomorrow at ${formatTime(plan.hour, plan.minute)}.`}
+        </Txt>
+      </Panel>
+    )
+  }
+
+  const due = isDue(plan, fills, now)
   return (
-    <Card className="gap-3 p-5">
-      <View className="flex-row items-center justify-between">
-        <SectionTitle>Your daily buy</SectionTitle>
-        {streak > 0 ? (
-          <Text className="text-sm font-semibold text-neutral-900 dark:text-white">{`${streak}-day streak`}</Text>
-        ) : null}
+    <Panel tone={due ? 'accent' : 'plain'}>
+      <SectionTitle right={streakTag}>{"Today's mission"}</SectionTitle>
+      <View style={{ gap: 4 }}>
+        <Txt variant="title">{`Buy ${amount} of ${plan.buySymbol}`}</Txt>
+        <Txt tone="soft" variant="small">
+          {due
+            ? `Paid with ${plan.paySymbol}. Review what the transaction does, then sign.`
+            : `Scheduled for ${formatTime(plan.hour, plan.minute)}, paid with ${plan.paySymbol}. You can also do it now.`}
+        </Txt>
       </View>
-      {doneToday ? (
-        <>
-          <Text className="text-2xl font-bold text-neutral-900 dark:text-white">Done for today</Text>
-          <BodyText
-            muted
-          >{`Next ${amount} of ${plan.buySymbol} tomorrow at ${formatTime(plan.hour, plan.minute)}.`}</BodyText>
-        </>
-      ) : (
-        <>
-          <Text className="text-2xl font-bold text-neutral-900 dark:text-white">{`${amount} of ${plan.buySymbol}`}</Text>
-          <BodyText muted>
-            {isDue(plan, fills, now)
-              ? `Paid with ${plan.paySymbol}. Review what the transaction does, then sign.`
-              : `Scheduled for ${formatTime(plan.hour, plan.minute)}, paid with ${plan.paySymbol}. You can also do it now.`}
-          </BodyText>
-          <Link asChild href="/review">
-            <Button>Review and sign</Button>
-          </Link>
-        </>
-      )}
-    </Card>
+      <PrimaryButton hint={`+${XP.buy} XP`} label="Review and sign" onPress={() => router.navigate('/review')} />
+    </Panel>
   )
 }
 
@@ -226,49 +361,71 @@ function Holdings({ briefing }: { briefing: Briefing }) {
   const shown = briefing.holdings.slice(0, MAX_HOLDINGS)
   const hidden = briefing.holdings.length - shown.length
   return (
-    <Card className="gap-4 p-5">
-      <SectionTitle>What you hold</SectionTitle>
-      {shown.map((holding) => (
-        <View className="flex-row items-center gap-3" key={holding.mint}>
-          <TokenAvatar imageUrl={holding.imageUrl} symbol={holding.symbol} />
-          <View className="flex-1">
-            <Text className="text-base font-semibold text-neutral-900 dark:text-white" numberOfLines={1}>
-              {holding.symbol}
-            </Text>
-            <Text className="text-sm text-neutral-500 dark:text-neutral-400" numberOfLines={1}>
-              {`${formatAmount(holding.amount)} · ${holding.sharePct.toFixed(holding.sharePct >= 10 ? 0 : 1)}% of wallet`}
-            </Text>
-          </View>
-          <View className="items-end">
-            <Text className="text-base font-semibold text-neutral-900 dark:text-white">
-              {formatUsd(holding.valueUsd)}
-            </Text>
-            <ChangeText pct={holding.change24hPct} />
+    <Panel>
+      <SectionTitle>Holdings</SectionTitle>
+      {shown.map((holding, index) => (
+        <View key={holding.mint} style={{ gap: 14 }}>
+          {index > 0 ? <Divider /> : null}
+          <View style={{ alignItems: 'center', flexDirection: 'row', gap: 12 }}>
+            <TokenAvatar imageUrl={holding.imageUrl} symbol={holding.symbol} />
+            <View style={{ flex: 1, gap: 6 }}>
+              <View style={{ alignItems: 'baseline', flexDirection: 'row', justifyContent: 'space-between' }}>
+                <Txt numberOfLines={1} variant="heading">
+                  {holding.symbol}
+                </Txt>
+                <Figure>{formatUsd(holding.valueUsd)}</Figure>
+              </View>
+              <View style={{ alignItems: 'baseline', flexDirection: 'row', justifyContent: 'space-between' }}>
+                <Figure size="sm" tone="muted">
+                  {formatAmount(holding.amount)}
+                </Figure>
+                <ChangeText pct={holding.change24hPct} />
+              </View>
+              {holding.sharePct >= 1 ? <ShareBar pct={holding.sharePct} /> : null}
+            </View>
           </View>
         </View>
       ))}
-      {hidden > 0 ? <BodyText muted>{`And ${hidden} smaller holding${hidden === 1 ? '' : 's'}.`}</BodyText> : null}
-      {briefing.illiquid.count > 0 ? (
-        <BodyText muted>
-          {`${briefing.illiquid.count} token${briefing.illiquid.count === 1 ? '' : 's'} with almost no liquidity (quoted at ${formatUsd(briefing.illiquid.valueUsd)}) ${briefing.illiquid.count === 1 ? 'is' : 'are'} left out: you could not really sell at that price.`}
-        </BodyText>
+      {hidden > 0 ? (
+        <Txt tone="muted" variant="small">{`And ${hidden} smaller holding${hidden === 1 ? '' : 's'}.`}</Txt>
       ) : null}
-    </Card>
+      {briefing.illiquid.count > 0 ? (
+        <Txt tone="muted" variant="small">
+          {`${briefing.illiquid.count} token${briefing.illiquid.count === 1 ? '' : 's'} with almost no liquidity (quoted at ${formatUsd(briefing.illiquid.valueUsd)}) ${briefing.illiquid.count === 1 ? 'is' : 'are'} left out: you could not really sell at that price.`}
+        </Txt>
+      ) : null}
+      {briefing.unpricedCount > 0 ? (
+        <Txt tone="muted" variant="small">
+          {`${briefing.unpricedCount} token${briefing.unpricedCount === 1 ? ' has' : 's have'} no market price and ${briefing.unpricedCount === 1 ? 'is' : 'are'} not counted.`}
+        </Txt>
+      ) : null}
+    </Panel>
   )
 }
 
-function Insights({ briefing }: { briefing: Briefing }) {
-  if (briefing.insights.length === 0) return null
+function WhatChanged({ briefing }: { briefing: Briefing }) {
+  if (briefing.lines.length === 0 && briefing.insights.length === 0) return null
   return (
-    <Card className="gap-4 p-5">
-      <SectionTitle>Why it moved</SectionTitle>
+    <Panel>
+      <SectionTitle>What changed</SectionTitle>
+      {briefing.lines.map((line) => (
+        <Txt key={line} tone="soft">
+          {line}
+        </Txt>
+      ))}
       {briefing.insights.map((insight) => (
-        <View className="gap-1" key={`${insight.coinId}-${insight.postedAt}`}>
-          <Text className="text-base font-semibold text-neutral-900 dark:text-white">{`${insight.symbol}: ${insight.title}`}</Text>
-          <BodyText muted>{insight.description}</BodyText>
+        <View key={`${insight.coinId}-${insight.postedAt}`} style={{ gap: 4 }}>
+          <Txt variant="heading">{`${insight.symbol}: ${insight.title}`}</Txt>
+          <Txt tone="muted" variant="small">
+            {insight.description}
+          </Txt>
         </View>
       ))}
-      <BodyText muted>AI Coin Insights by CoinGecko.</BodyText>
-    </Card>
+      {briefing.insights.length > 0 ? (
+        <Txt tone="dim" variant="small">
+          AI Coin Insights by CoinGecko.
+        </Txt>
+      ) : null}
+    </Panel>
   )
 }

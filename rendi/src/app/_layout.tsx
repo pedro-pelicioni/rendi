@@ -2,16 +2,33 @@ import '../global.css'
 // Registers the background refresh task at module scope, where Android expects to find it.
 import '@/features/briefing/data-access/briefing-task'
 
-import Ionicons from '@expo/vector-icons/Ionicons'
+import { Geist_400Regular, Geist_500Medium } from '@expo-google-fonts/geist'
+import { GeistMono_400Regular, GeistMono_500Medium } from '@expo-google-fonts/geist-mono'
+import { useFonts } from 'expo-font'
 import { useLastNotificationResponse } from 'expo-notifications'
 import { useRouter } from 'expo-router'
 import { Tabs } from 'expo-router/js-tabs'
 import { useEffect, useRef } from 'react'
+import { LogBox, View } from 'react-native'
 
 import { AppProviders } from '@/features/core/data-access/app-providers'
+import { color } from '@/features/shared/ui/theme'
 import { useTheme } from '@/features/shell/data-access/use-theme'
+import { TabBar } from '@/features/shell/ui/tab-bar'
+
+// Development only: the emulator runs with animations off, which is expected.
+LogBox.ignoreLogs(['[Reanimated] Reduced motion'])
 
 export default function Layout() {
+  // A failed font load must not block the app: it falls back to the system face.
+  const [fontsLoaded, fontError] = useFonts({
+    Geist_400Regular,
+    Geist_500Medium,
+    GeistMono_400Regular,
+    GeistMono_500Medium,
+  })
+  if (!fontsLoaded && !fontError) return <View style={{ backgroundColor: color.bg, flex: 1 }} />
+
   return (
     <AppProviders>
       <NotificationRouter />
@@ -39,51 +56,17 @@ function NotificationRouter() {
 }
 
 function AppTabs() {
-  const { backgroundColor, isDark, mutedColor, tintColor } = useTheme()
+  const { backgroundColor } = useTheme()
 
   return (
     <Tabs
-      screenOptions={{
-        headerShown: false,
-        sceneStyle: { backgroundColor },
-        tabBarActiveTintColor: tintColor,
-        tabBarHideOnKeyboard: true,
-        tabBarInactiveTintColor: mutedColor,
-        tabBarStyle: {
-          backgroundColor,
-          borderTopColor: isDark ? '#1F2937' : '#E5E7EB',
-        },
-      }}
+      screenOptions={{ headerShown: false, sceneStyle: { backgroundColor } }}
+      tabBar={(props) => <TabBar {...props} />}
     >
-      <Tabs.Screen
-        name="(wallet)"
-        options={{
-          tabBarIcon: ({ color, focused, size }) => (
-            <Ionicons color={color as string} name={focused ? 'sunny' : 'sunny-outline'} size={size} />
-          ),
-          title: 'Today',
-        }}
-      />
-      <Tabs.Screen
-        name="plan"
-        options={{
-          tabBarIcon: ({ color, focused, size }) => (
-            <Ionicons color={color as string} name={focused ? 'repeat' : 'repeat-outline'} size={size} />
-          ),
-          title: 'Daily buy',
-        }}
-      />
-      <Tabs.Screen
-        name="settings"
-        options={{
-          tabBarIcon: ({ color, focused, size }) => (
-            <Ionicons color={color as string} name={focused ? 'settings' : 'settings-outline'} size={size} />
-          ),
-          title: 'Settings',
-        }}
-      />
-      {/* Wallet tools (sign message, sign in) stay reachable from Settings, off the tab bar. */}
-      <Tabs.Screen name="tools" options={{ href: null }} />
+      <Tabs.Screen name="(wallet)" options={{ title: 'Home' }} />
+      <Tabs.Screen name="plan" options={{ title: 'Missions' }} />
+      <Tabs.Screen name="base" options={{ title: 'Base' }} />
+      <Tabs.Screen name="settings" options={{ title: 'Profile' }} />
     </Tabs>
   )
 }

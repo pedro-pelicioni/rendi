@@ -1,63 +1,15 @@
 import { Stack } from 'expo-router/stack'
 
-import { ClusterUiSelect } from '@/features/cluster/ui/cluster-ui-select'
 import { useTheme } from '@/features/shell/data-access/use-theme'
-import { ShellUiHeaderTitle } from '@/features/shell/ui/shell-ui-page-header'
 
 export default function WalletLayout() {
-  const { foregroundColor, navigationHeaderOptions, tintColor } = useTheme()
+  const { backgroundColor, navigationHeaderOptions } = useTheme()
 
   return (
-    <Stack
-      screenOptions={{
-        gestureEnabled: true,
-        ...navigationHeaderOptions,
-      }}
-    >
-      <Stack.Screen
-        name="index"
-        options={{
-          headerRight: () => <ClusterUiSelect contentWidth={280} triggerClassName="min-w-36 rounded-xl px-3 py-2" />,
-          headerTitle: () => (
-            <ShellUiHeaderTitle
-              foregroundColor={foregroundColor}
-              icon="sunny-outline"
-              tintColor={tintColor}
-              title="Today"
-            />
-          ),
-          title: 'Today',
-        }}
-      />
-      <Stack.Screen
-        name="activity"
-        options={{
-          headerRight: () => <ClusterUiSelect contentWidth={280} triggerClassName="min-w-36 rounded-xl px-3 py-2" />,
-          headerTitle: () => (
-            <ShellUiHeaderTitle
-              foregroundColor={foregroundColor}
-              icon="time-outline"
-              tintColor={tintColor}
-              title="Activity"
-            />
-          ),
-          title: 'Activity',
-        }}
-      />
-      <Stack.Screen
-        name="review"
-        options={{
-          headerTitle: () => (
-            <ShellUiHeaderTitle
-              foregroundColor={foregroundColor}
-              icon="shield-checkmark-outline"
-              tintColor={tintColor}
-              title="Review"
-            />
-          ),
-          title: 'Review',
-        }}
-      />
+    <Stack screenOptions={{ contentStyle: { backgroundColor }, gestureEnabled: true, ...navigationHeaderOptions }}>
+      <Stack.Screen name="index" options={{ headerShown: false, title: 'Home' }} />
+      <Stack.Screen name="activity" options={{ title: 'Activity' }} />
+      <Stack.Screen name="review" options={{ title: "Review today's buy" }} />
     </Stack>
   )
 }

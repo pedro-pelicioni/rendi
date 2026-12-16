@@ -1,11 +1,9 @@
+import Ionicons from '@expo/vector-icons/Ionicons'
 import { useMutation } from '@tanstack/react-query'
 import { useMobileWallet } from '@wallet-ui/react-native-kit'
-import { Button } from 'heroui-native/button'
-import { Card } from 'heroui-native/card'
-import { Input } from 'heroui-native/input'
 import { useToast } from 'heroui-native/toast'
 import { useState } from 'react'
-import { ScrollView, Text, View } from 'react-native'
+import { Pressable, StyleSheet, View } from 'react-native'
 
 import { buildNotificationContent } from '@/features/briefing/data-access/briefing-notification'
 import { registerBriefingTask } from '@/features/briefing/data-access/briefing-task'
@@ -15,6 +13,8 @@ import {
   scheduleDailyBriefing,
 } from '@/features/briefing/data-access/notifications'
 import { useBriefing, useTargets } from '@/features/briefing/data-access/use-briefing'
+import { weeklyMissions, XP } from '@/features/game/data-access/game-logic'
+import { logEvent, useGameEvents } from '@/features/game/data-access/game-store'
 import { computeStreak, type Plan, summarizeFills } from '@/features/plan/data-access/plan-logic'
 import { savePlan, useFills, usePlan } from '@/features/plan/data-access/plan-store'
 import { flagTitle } from '@/features/review/data-access/verdict'
@@ -23,17 +23,26 @@ import { SOL_MINT, USDC_MINT } from '@/features/shared/data-access/config'
 import { formatAmount, formatPrice, formatSignedPct, formatTime, formatUsd } from '@/features/shared/data-access/format'
 import {
   Attribution,
-  BodyText,
   ChangeText,
   CheckRow,
-  COLORS,
+  Divider,
+  Field,
+  Figure,
+  GhostButton,
+  Meter,
+  Notice,
+  Panel,
   Pill,
+  PrimaryButton,
+  Screen,
+  ScreenTitle,
   SectionTitle,
+  Tag,
   TokenAvatar,
-} from '@/features/shared/ui/pocket-ui'
-import { useTheme } from '@/features/shell/data-access/use-theme'
+  Txt,
+} from '@/features/shared/ui/kit'
+import { color } from '@/features/shared/ui/theme'
 import { useHasSeekerGenesisToken } from '@/features/wallet/data-access/use-has-seeker-genesis-token'
-import { WalletUiStatusAlert } from '@/features/wallet/ui/wallet-ui-status-alert'
 import { formatError } from '@/features/wallet/util/format-error'
 
 const AMOUNTS = [1, 5, 10, 25]
@@ -47,12 +56,12 @@ interface Choice {
 }
 
 export function PlanFeature() {
-  const { tintColor } = useTheme()
   const { toast } = useToast()
   const wallet = useMobileWallet()
   const address = wallet.account?.address
   const saved = usePlan()
   const fills = useFills()
+  const events = useGameEvents()
   const targets = useTargets()
   const briefing = useBriefing(address)
   const seeker = useHasSeekerGenesisToken((address ?? SOL_MINT) as Parameters<typeof useHasSeekerGenesisToken>[0])
@@ -69,7 +78,10 @@ export function PlanFeature() {
 
   const check = useMutation({
     mutationFn: (mint: string) => api.tokenCheck(mint),
-    onSuccess: (result) => setChecked(result),
+    onSuccess: (result) => {
+      setChecked(result)
+      logEvent('token-check')
+    },
   })
 
   const payOptions = targets.data?.payWith ?? [
@@ -98,8 +110,10 @@ export function PlanFeature() {
       toast.show({ label: 'Daily buy paused', placement: 'bottom', variant: 'default' })
       return
     }
+    logEvent('plan-set')
     const allowed = await requestNotifications()
     if (allowed) {
+      logEvent('notifications-on')
       const content = buildNotificationContent(
         briefing.data?.notification ?? { body: 'Your morning briefing is ready.', title: 'Good morning' },
         plan,
@@ -125,91 +139,125 @@ export function PlanFeature() {
       : null
   const summary = saved ? summarizeFills(fills, saved.buyMint, currentPrice) : null
   const streak = computeStreak(fills, new Date(), { graceDay: isSeeker })
+  const missions = weeklyMissions(fills, events, new Date())
 
   return (
-    <ScrollView
-      className="flex-1 bg-white dark:bg-black"
-      contentContainerClassName="gap-6 px-4 py-2 pb-10"
-      keyboardShouldPersistTaps="handled"
-    >
-      {saved && (summary || streak > 0) ? (
-        <Card className="gap-3 p-5">
-          <View className="flex-row items-center justify-between">
-            <SectionTitle>So far</SectionTitle>
-            {streak > 0 ? (
-              <Text className="text-sm font-semibold text-neutral-900 dark:text-white">{`${streak}-day streak`}</Text>
-            ) : null}
+    <Screen inset keyboardShouldPersistTaps="handled">
+      <ScreenTitle
+        right={streak > 0 ? <Tag label={`${streak}-day streak`} tone="accent" /> : undefined}
+        title="Missions"
+      />
+
+      <Panel>
+        <SectionTitle>This week</SectionTitle>
+        {missions.map((mission, index) => (
+          <View key={mission.id} style={{ gap: 14 }}>
+            {index > 0 ? <Divider /> : null}
+            <View style={{ gap: 8 }}>
+              <View style={{ alignItems: 'center', flexDirection: 'row', gap: 8 }}>
+                {mission.done ? <Ionicons color={color.up} name="checkmark-circle" size={18} /> : null}
+                <Txt style={{ flex: 1 }} variant="heading">
+                  {mission.title}
+                </Txt>
+                <Figure size="sm" tone={mission.done ? 'muted' : 'accent'}>
+                  {mission.reward}
+                </Figure>
+              </View>
+              <Txt tone="muted" variant="small">
+                {mission.text}
+              </Txt>
+              <View style={{ alignItems: 'center', flexDirection: 'row', gap: 12 }}>
+                <View style={{ flex: 1 }}>
+                  <Meter height={4} tone={mission.done ? 'up' : 'accent'} value={mission.progress / mission.goal} />
+                </View>
+                <Figure size="sm" tone="muted">{`${mission.progress} / ${mission.goal}`}</Figure>
+              </View>
+            </View>
           </View>
-          {summary ? (
-            <>
-              <Text className="text-3xl font-bold text-neutral-900 dark:text-white">
-                {`${formatAmount(summary.tokens)} ${saved.buySymbol}`}
-              </Text>
-              <BodyText>
-                {`${summary.buys} buy${summary.buys === 1 ? '' : 's'}, ${formatUsd(summary.investedUsd)} in, average price ${formatPrice(summary.avgPriceUsd)}.`}
-              </BodyText>
-              {summary.valueUsd !== null && summary.pnlUsd !== null && summary.pnlPct !== null ? (
-                <Text
-                  className="text-base font-semibold"
-                  style={{ color: summary.pnlUsd >= 0 ? COLORS.up : COLORS.down }}
-                >
-                  {`Worth ${formatUsd(summary.valueUsd)} now (${formatSignedPct(summary.pnlPct)})`}
-                </Text>
-              ) : null}
-            </>
-          ) : (
-            <BodyText muted>Your first buy will show up here.</BodyText>
-          )}
-          {isSeeker ? <BodyText muted>Seeker perk: one missed day a week does not break your streak.</BodyText> : null}
-        </Card>
+        ))}
+        {isSeeker ? (
+          <Txt tone="dim" variant="small">
+            Seeker perk: one missed day a week does not break your streak.
+          </Txt>
+        ) : null}
+      </Panel>
+
+      {saved && summary ? (
+        <Panel>
+          <SectionTitle>Bought so far</SectionTitle>
+          <View style={{ gap: 2 }}>
+            <Figure size="lg">{`${formatAmount(summary.tokens)} ${saved.buySymbol}`}</Figure>
+            <Txt tone="muted" variant="small">
+              {`${summary.buys} buy${summary.buys === 1 ? '' : 's'}, ${formatUsd(summary.investedUsd)} in, average price ${formatPrice(summary.avgPriceUsd)}.`}
+            </Txt>
+          </View>
+          {summary.valueUsd !== null && summary.pnlUsd !== null && summary.pnlPct !== null ? (
+            <Figure tone={summary.pnlUsd >= 0 ? 'up' : 'down'}>
+              {`Worth ${formatUsd(summary.valueUsd)} now (${formatSignedPct(summary.pnlPct)})`}
+            </Figure>
+          ) : null}
+        </Panel>
       ) : null}
 
-      <Card className="gap-4 p-5">
-        <SectionTitle>Buy every day</SectionTitle>
-        {targets.isPending ? <BodyText muted>Loading prices…</BodyText> : null}
-        {targets.isError ? (
-          <WalletUiStatusAlert description={formatError(targets.error)} status="danger" title="Could not load tokens" />
+      <View style={{ gap: 4, paddingTop: 8 }}>
+        <Txt variant="title">Your daily buy</Txt>
+        <Txt tone="muted" variant="small">
+          One token, one small amount, once a day. You approve each buy in your own wallet.
+        </Txt>
+      </View>
+
+      <Panel style={{ gap: 0, paddingVertical: 6 }}>
+        {targets.isPending ? (
+          <Txt style={{ paddingVertical: 12 }} tone="muted" variant="small">
+            Loading prices…
+          </Txt>
         ) : null}
-        {(targets.data?.targets ?? []).map((target) => {
+        {targets.isError ? (
+          <View style={{ paddingVertical: 12 }}>
+            <Notice text={formatError(targets.error)} title="Could not load tokens" />
+          </View>
+        ) : null}
+        {(targets.data?.targets ?? []).map((target, index) => {
           const selected = buy?.mint === target.mint
           return (
-            <Card
-              className="flex-row items-center gap-3 p-3"
-              key={target.mint}
-              style={selected ? { borderColor: tintColor, borderWidth: 2 } : undefined}
-            >
-              <TokenAvatar symbol={target.symbol} />
-              <View className="flex-1">
-                <Text className="text-base font-semibold text-neutral-900 dark:text-white">{target.symbol}</Text>
-                <Text className="text-sm text-neutral-500 dark:text-neutral-400" numberOfLines={1}>
-                  {`${target.name} · ${KIND_LABEL[target.kind]}`}
-                </Text>
-              </View>
-              <View className="items-end">
-                <Text className="text-sm font-semibold text-neutral-900 dark:text-white">
-                  {target.priceUsd ? formatPrice(target.priceUsd) : 'No price'}
-                </Text>
-                <ChangeText pct={target.change24hPct} />
-              </View>
-              <Button
-                size="sm"
-                variant={selected ? 'primary' : 'outline'}
+            <View key={target.mint}>
+              {index > 0 ? <Divider /> : null}
+              <Pressable
+                accessibilityRole="radio"
+                accessibilityState={{ selected }}
                 onPress={() => setBuy({ mint: target.mint, name: target.name, symbol: target.symbol })}
+                style={({ pressed }) => [styles.tokenRow, pressed && { opacity: 0.7 }]}
               >
-                {selected ? 'Chosen' : 'Choose'}
-              </Button>
-            </Card>
+                <View style={[styles.radio, selected && styles.radioOn]}>
+                  {selected ? <View style={styles.radioDot} /> : null}
+                </View>
+                <TokenAvatar imageUrl={target.imageUrl} size={32} symbol={target.symbol} />
+                <View style={{ flex: 1 }}>
+                  <Txt variant="heading">{target.symbol}</Txt>
+                  <Txt numberOfLines={1} tone="muted" variant="small">
+                    {`${target.name}, ${KIND_LABEL[target.kind].toLowerCase()}`}
+                  </Txt>
+                </View>
+                <View style={{ alignItems: 'flex-end' }}>
+                  <Figure>{target.priceUsd ? formatPrice(target.priceUsd) : 'No price'}</Figure>
+                  <ChangeText pct={target.change24hPct} />
+                </View>
+              </Pressable>
+            </View>
           )
         })}
-        {targets.data ? <Attribution /> : null}
-      </Card>
+      </Panel>
+      {targets.data ? <Attribution /> : null}
 
-      <Card className="gap-3 p-5">
-        <SectionTitle>Or any other token</SectionTitle>
-        <BodyText muted>Paste a Solana token address. Rendi checks it with Coingecko before you can pick it.</BodyText>
-        <Input
-          autoCapitalize="none"
-          autoCorrect={false}
+      <Panel>
+        <View style={{ gap: 4 }}>
+          <Txt variant="heading">Or any other token</Txt>
+          <Txt tone="muted" variant="small">
+            Paste a Solana token address. Rendi checks its liquidity, holders and price with CoinGecko before you can
+            pick it.
+          </Txt>
+        </View>
+        <Field
           onChangeText={(text) => {
             setCustomMint(text.trim())
             setChecked(null)
@@ -217,99 +265,105 @@ export function PlanFeature() {
           placeholder="Token address"
           value={customMint}
         />
-        <Button
-          isDisabled={customMint.length < 32 || check.isPending}
-          variant="outline"
+        <GhostButton
+          disabled={customMint.length < 32 || check.isPending}
+          label={check.isPending ? 'Checking…' : 'Check token'}
           onPress={() => check.mutate(customMint)}
-        >
-          {check.isPending ? 'Checking…' : 'Check token'}
-        </Button>
-        {check.isError ? (
-          <WalletUiStatusAlert description={formatError(check.error)} status="danger" title="Could not check it" />
-        ) : null}
+        />
+        {check.isError ? <Notice text={formatError(check.error)} title="Could not check it" /> : null}
         {checked ? (
-          <View className="gap-3">
-            <Text className="text-lg font-bold text-neutral-900 dark:text-white">
-              {`${checked.symbol ?? 'Unknown'}${checked.priceUsd ? ` · ${formatPrice(checked.priceUsd)}` : ''}`}
-            </Text>
+          <View style={{ gap: 14 }}>
+            <Divider />
+            <View style={{ alignItems: 'baseline', flexDirection: 'row', justifyContent: 'space-between' }}>
+              <Txt variant="title">{checked.symbol ?? 'Unknown token'}</Txt>
+              {checked.priceUsd ? <Figure>{formatPrice(checked.priceUsd)}</Figure> : null}
+            </View>
             {checked.flags.map((flag) => (
               <CheckRow detail={flag.text} key={flag.code} level={flag.level} title={flagTitle(flag)} />
             ))}
             {checked.verdict === 'block' ? (
-              <BodyText muted>Rendi will not set up a daily buy for this token.</BodyText>
+              <Notice text="Rendi will not set up a daily buy for this token." title="Refused" />
             ) : (
-              <Button
-                variant="outline"
+              <GhostButton
+                label={buy?.mint === checked.mint ? 'Chosen' : `Choose ${checked.symbol ?? 'this token'}`}
                 onPress={() =>
                   setBuy({ mint: checked.mint, name: checked.name ?? 'Token', symbol: checked.symbol ?? 'TOKEN' })
                 }
-              >
-                {buy?.mint === checked.mint ? 'Chosen' : `Choose ${checked.symbol ?? 'this token'}`}
-              </Button>
+              />
             )}
             <Attribution />
           </View>
         ) : null}
-      </Card>
+      </Panel>
 
-      <Card className="gap-4 p-5">
-        <SectionTitle>How much</SectionTitle>
-        <View className="flex-row flex-wrap gap-2">
+      <Panel>
+        <SectionTitle>Amount a day</SectionTitle>
+        <View style={styles.pills}>
           {AMOUNTS.map((amount) => (
             <Pill
               key={amount}
               label={`$${amount}`}
               onPress={() => setAmountUsd(amount)}
               selected={amountUsd === amount}
-              tintColor={tintColor}
             />
           ))}
         </View>
         <SectionTitle>Paid with</SectionTitle>
-        <View className="flex-row flex-wrap gap-2">
+        <View style={styles.pills}>
           {payOptions.map((option) => (
             <Pill
               key={option.mint}
               label={option.symbol}
               onPress={() => setPayMint(option.mint)}
               selected={payMint === option.mint}
-              tintColor={tintColor}
             />
           ))}
         </View>
         <SectionTitle>Briefing time</SectionTitle>
-        <View className="flex-row flex-wrap gap-2">
+        <View style={styles.pills}>
           {HOURS.map((option) => (
             <Pill
               key={option}
               label={formatTime(option, 0)}
               onPress={() => setHour(option)}
               selected={hour === option}
-              tintColor={tintColor}
             />
           ))}
         </View>
-      </Card>
+      </Panel>
 
-      <View className="gap-3">
-        {buy ? (
-          <BodyText>
-            {buy.mint === payMint
+      <View style={{ gap: 12 }}>
+        <Txt tone={buy ? 'soft' : 'muted'} variant="small">
+          {!buy
+            ? 'Choose a token above.'
+            : buy.mint === payMint
               ? 'Pick a token different from the one you pay with.'
-              : `${formatUsd(amountUsd)} of ${buy.symbol} a day, paid with ${paySymbol}. You approve each buy yourself: Rendi never holds your keys or your funds.`}
-          </BodyText>
-        ) : (
-          <BodyText muted>Choose a token above.</BodyText>
-        )}
-        <Button isDisabled={!canSave} size="lg" onPress={() => void save(true)}>
-          {saved?.enabled ? 'Update daily buy' : 'Start daily buy'}
-        </Button>
-        {saved?.enabled ? (
-          <Button variant="outline" onPress={() => void save(false)}>
-            Pause
-          </Button>
-        ) : null}
+              : `${formatUsd(amountUsd)} of ${buy.symbol} a day, paid with ${paySymbol}. Rendi never holds your keys or your funds.`}
+        </Txt>
+        <PrimaryButton
+          disabled={!canSave}
+          hint={saved ? undefined : `+${XP.planSet} XP`}
+          label={saved?.enabled ? 'Update daily buy' : 'Start daily buy'}
+          onPress={() => void save(true)}
+        />
+        {saved?.enabled ? <GhostButton label="Pause" onPress={() => void save(false)} /> : null}
       </View>
-    </ScrollView>
+    </Screen>
   )
 }
+
+const styles = StyleSheet.create({
+  pills: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  radio: {
+    alignItems: 'center',
+    borderColor: color.dim,
+    borderRadius: 10,
+    borderWidth: 1.5,
+    height: 20,
+    justifyContent: 'center',
+    width: 20,
+  },
+  radioDot: { backgroundColor: color.accent, borderRadius: 5, height: 10, width: 10 },
+  radioOn: { borderColor: color.accent },
+  tokenRow: { alignItems: 'center', flexDirection: 'row', gap: 12, minHeight: 64, paddingVertical: 10 },
+})

@@ -1,27 +1,13 @@
 import { Stack } from 'expo-router/stack'
 
 import { useTheme } from '@/features/shell/data-access/use-theme'
-import { ShellUiHeaderTitle } from '@/features/shell/ui/shell-ui-page-header'
 
 export default function PlanLayout() {
-  const { foregroundColor, navigationHeaderOptions, tintColor } = useTheme()
+  const { backgroundColor, navigationHeaderOptions } = useTheme()
 
   return (
-    <Stack screenOptions={{ gestureEnabled: true, ...navigationHeaderOptions }}>
-      <Stack.Screen
-        name="index"
-        options={{
-          headerTitle: () => (
-            <ShellUiHeaderTitle
-              foregroundColor={foregroundColor}
-              icon="repeat-outline"
-              tintColor={tintColor}
-              title="Daily buy"
-            />
-          ),
-          title: 'Daily buy',
-        }}
-      />
+    <Stack screenOptions={{ contentStyle: { backgroundColor }, gestureEnabled: true, ...navigationHeaderOptions }}>
+      <Stack.Screen name="index" options={{ headerShown: false, title: 'Missions' }} />
     </Stack>
   )
 }

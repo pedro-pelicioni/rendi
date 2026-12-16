@@ -1,79 +1,51 @@
 import * as SystemUI from 'expo-system-ui'
-import { useEffect } from 'react'
-import { Uniwind, useUniwind } from 'uniwind'
+import { Uniwind } from 'uniwind'
 
-export type Theme = 'dark' | 'light' | 'system'
-export type ThemeOption = { label: string; name: Theme }
+import { color, font } from '@/features/shared/ui/theme'
 
-const ACTIVE_TINT = '#208AEF'
-const BG_DARK = '#000000'
-const BG_LIGHT = '#FFFFFF'
-const FG_DARK = '#FAFAFA'
-const FG_LIGHT = '#111827'
-const MUTED_DARK = '#A3A3A3'
-const MUTED_LIGHT = '#6B7280'
-
-const themes: ThemeOption[] = [
-  { label: 'Dark', name: 'dark' },
-  { label: 'Light', name: 'light' },
-  { label: 'System', name: 'system' },
-]
+// Rendi has one look. Pinning the theme here keeps every `dark:` class and the component library on it,
+// whatever the phone's own setting is.
+Uniwind.setTheme('dark')
+SystemUI.setBackgroundColorAsync(color.bg).catch(() => undefined)
 
 export interface UseThemeResult {
-  activeTheme: Theme
   backgroundColor: string
   foregroundColor: string
   iconColor: { default: string; selected: string }
   indicatorColor: string
-  isDark: boolean
-  isLight: boolean
+  isDark: true
+  isLight: false
   mutedColor: string
   navigationHeaderOptions: {
     headerShadowVisible: false
     headerStyle: { backgroundColor: string }
     headerTitleAlign: 'left'
     headerTintColor: string
-    headerTitleStyle: { color: string }
+    headerTitleStyle: { color: string; fontFamily: string; fontSize: number }
   }
-  theme: 'dark' | 'light'
-  themes: ThemeOption[]
+  theme: 'dark'
   tintColor: string
 }
 
-export function setTheme(theme: Theme) {
-  Uniwind.setTheme(theme)
+const THEME: UseThemeResult = {
+  backgroundColor: color.bg,
+  foregroundColor: color.text,
+  iconColor: { default: color.muted, selected: color.accent },
+  indicatorColor: color.accentWash,
+  isDark: true,
+  isLight: false,
+  mutedColor: color.muted,
+  navigationHeaderOptions: {
+    headerShadowVisible: false,
+    headerStyle: { backgroundColor: color.bg },
+    headerTitleAlign: 'left',
+    headerTintColor: color.text,
+    headerTitleStyle: { color: color.text, fontFamily: font.medium, fontSize: 18 },
+  },
+  theme: 'dark',
+  tintColor: color.accent,
 }
 
 export function useTheme(): UseThemeResult {
-  const { hasAdaptiveThemes, theme } = useUniwind()
-  const isDark = theme === 'dark'
-  const isLight = theme === 'light'
-  const backgroundColor = isLight ? BG_LIGHT : BG_DARK
-  const foregroundColor = isLight ? FG_LIGHT : FG_DARK
-  const mutedColor = isLight ? MUTED_LIGHT : MUTED_DARK
-
-  useEffect(() => {
-    SystemUI.setBackgroundColorAsync(backgroundColor).catch(() => undefined)
-  }, [backgroundColor])
-
-  return {
-    activeTheme: hasAdaptiveThemes ? 'system' : theme,
-    backgroundColor,
-    foregroundColor,
-    iconColor: { default: mutedColor, selected: ACTIVE_TINT },
-    indicatorColor: isLight ? '#E6F4FE' : '#102A43',
-    isDark,
-    isLight,
-    mutedColor,
-    navigationHeaderOptions: {
-      headerShadowVisible: false,
-      headerStyle: { backgroundColor },
-      headerTitleAlign: 'left',
-      headerTintColor: ACTIVE_TINT,
-      headerTitleStyle: { color: foregroundColor },
-    },
-    theme,
-    themes,
-    tintColor: ACTIVE_TINT,
-  }
+  return THEME
 }

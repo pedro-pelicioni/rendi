@@ -3,12 +3,16 @@ import { createServer } from 'node:http'
 import { getBriefing } from './src/briefing.mjs'
 import { createCache } from './src/cache.mjs'
 import { CoinGeckoError, createCoinGecko } from './src/coingecko.mjs'
+import { getHistory } from './src/history.mjs'
+import { createLastGood } from './src/last-good.mjs'
 import { BadRequest, createJupiter, getQuote } from './src/quote.mjs'
+import { forwardRpc, MAX_RPC_BODY_BYTES, parseRpcRequest } from './src/rpc.mjs'
 import { createSolana } from './src/solana.mjs'
 import { getTokenCheck } from './src/tokencheck.mjs'
 import { isSolanaAddress, PAY_WITH, TARGETS } from './src/tokens.mjs'
 
 const env = process.env
+const rpcUrl = env.SOLANA_RPC_URL || 'https://api.mainnet-beta.solana.com'
 const cache = createCache()
 const deps = {
   cache,
@@ -22,7 +26,7 @@ const deps = {
     apiKey: env.JUPITER_API_KEY,
     baseUrl: env.JUPITER_API_URL || 'https://lite-api.jup.ag/swap/v1',
   }),
-  solana: createSolana({ cache, rpcUrl: env.SOLANA_RPC_URL || 'https://api.mainnet-beta.solana.com' }),
+  solana: createSolana({ cache, rpcUrl }),
 }
 const rateLimit = Number(env.RATE_LIMIT_PER_MINUTE || 90)
 const hits = new Map()
@@ -48,6 +52,25 @@ function send(response, status, body) {
   response.end(JSON.stringify(body))
 }
 
+/** Reads a small request body, refusing anything larger than the limit. */
+function readBody(request, maxBytes) {
+  return new Promise((resolve, reject) => {
+    const chunks = []
+    let size = 0
+    request.on('data', (chunk) => {
+      size += chunk.length
+      if (size > maxBytes) {
+        reject(new BadRequest('Request body is too large.'))
+        request.destroy()
+        return
+      }
+      chunks.push(chunk)
+    })
+    request.on('end', () => resolve(Buffer.concat(chunks).toString('utf8')))
+    request.on('error', reject)
+  })
+}
+
 function requireAddress(value, label) {
   if (!isSolanaAddress(value)) throw new BadRequest(`${label} is not a valid Solana address.`)
   return value
@@ -63,12 +86,25 @@ async function route(url) {
   if (path === '/v1/briefing') {
     return getBriefing(deps, requireAddress(query.get('wallet'), 'wallet'))
   }
+  if (path === '/v1/history') {
+    return getHistory(deps, requireAddress(query.get('wallet'), 'wallet'))
+  }
   if (path === '/v1/targets') {
-    const prices = await deps.coingecko.tokenPrices(TARGETS.map((target) => target.mint))
+    const mints = TARGETS.map((target) => target.mint)
+    // Logos are a nicety: the list still loads without them.
+    const [prices, metadata] = await Promise.all([
+      deps.coingecko.tokenPrices(mints),
+      deps.coingecko.tokenMetadata(mints).catch(() => new Map()),
+    ])
     return {
+      asOf: new Date().toISOString(),
       attribution: 'Data provided by CoinGecko',
       payWith: PAY_WITH,
-      targets: TARGETS.map((target) => ({ ...target, ...(prices.get(target.mint) ?? {}) })),
+      targets: TARGETS.map((target) => ({
+        ...target,
+        ...(prices.get(target.mint) ?? {}),
+        imageUrl: metadata.get(target.mint)?.imageUrl ?? null,
+      })),
     }
   }
   const tokenMatch = path.match(/^\/v1\/token\/([^/]+)$/)
@@ -91,19 +127,35 @@ async function route(url) {
   return null
 }
 
+const lastGood = createLastGood()
+
 const server = createServer(async (request, response) => {
   if (request.method === 'OPTIONS') {
-    response.writeHead(204, { 'access-control-allow-headers': 'content-type', 'access-control-allow-origin': '*' })
+    response.writeHead(204, {
+      'access-control-allow-headers': 'content-type',
+      'access-control-allow-methods': 'GET, POST, OPTIONS',
+      'access-control-allow-origin': '*',
+    })
     return response.end()
   }
-  if (request.method !== 'GET') return send(response, 405, { error: { code: 'method', message: 'Only GET is supported.' } })
+  const url = new URL(request.url, 'http://localhost')
+  const isRpc = request.method === 'POST' && url.pathname.replace(/\/+$/, '') === '/v1/rpc'
+  if (request.method !== 'GET' && !isRpc) {
+    return send(response, 405, { error: { code: 'method', message: 'Only GET is supported here.' } })
+  }
 
   const ip = String(request.headers['x-forwarded-for'] ?? request.socket.remoteAddress ?? '').split(',')[0].trim()
   if (!allowed(ip)) return send(response, 429, { error: { code: 'rate-limit', message: 'Too many requests. Try again in a minute.' } })
 
   try {
-    const body = await route(new URL(request.url, 'http://localhost'))
+    if (isRpc) {
+      // The app's read-only Solana calls go through here, so the RPC provider's key stays on the server.
+      const call = parseRpcRequest(await readBody(request, MAX_RPC_BODY_BYTES))
+      return send(response, 200, await forwardRpc({ rpcUrl }, call))
+    }
+    const body = await route(url)
     if (body === null) return send(response, 404, { error: { code: 'not-found', message: 'Unknown route.' } })
+    lastGood.remember(url, body)
     send(response, 200, body)
   } catch (error) {
     if (error instanceof BadRequest) {
@@ -115,6 +167,9 @@ const server = createServer(async (request, response) => {
         error: { code: 'coingecko-key', message: 'The server has no working Coingecko API key for this request.' },
       })
     }
+    // Market data or the network is briefly unavailable: show the last good answer, which states its own time.
+    const previous = lastGood.recall(url)
+    if (previous) return send(response, 200, previous)
     if (error instanceof CoinGeckoError && error.status === 429) {
       return send(response, 429, { error: { code: 'coingecko-rate-limit', message: 'Market data is rate limited. Try again shortly.' } })
     }

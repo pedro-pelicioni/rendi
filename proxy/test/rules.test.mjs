@@ -5,7 +5,7 @@ import { createCache } from '../src/cache.mjs'
 import { createCoinGecko } from '../src/coingecko.mjs'
 import { compareWithMarket, usdToRaw } from '../src/quote.mjs'
 import { assessToken } from '../src/tokencheck.mjs'
-import { isSolanaAddress, PAY_WITH, SOL_MINT, STABLE_MINTS, TARGETS, USDC_MINT } from '../src/tokens.mjs'
+import { isSolanaAddress, PAY_WITH, SKR_MINT, SOL_MINT, STABLE_MINTS, TARGETS, USDC_MINT } from '../src/tokens.mjs'
 
 const market = (liquidityUsd) => ({ change24hPct: 0, liquidityUsd, priceUsd: 1, volume24hUsd: 0 })
 
@@ -105,8 +105,8 @@ test('coingecko client: sends the key in the right header, parses prices, caches
     )
   }
   const client = createCoinGecko({ apiKey: 'CG-test', cache: createCache(), fetchImpl, plan: 'pro' })
-  const first = await client.tokenPrices([SOL_MINT, USDC_MINT])
-  await client.tokenPrices([SOL_MINT, USDC_MINT])
+  const first = await client.tokenPrices([SOL_MINT, SKR_MINT])
+  await client.tokenPrices([SOL_MINT, SKR_MINT])
 
   assert.equal(calls.length, 1, 'second call is served from cache')
   assert.ok(calls[0].url.startsWith('https://pro-api.coingecko.com/api/v3/onchain/simple/networks/solana/token_price/'))
@@ -118,7 +118,7 @@ test('coingecko client: sends the key in the right header, parses prices, caches
     priceUsd: 165.2,
     volume24hUsd: null,
   })
-  assert.equal(first.has(USDC_MINT), false, 'a token Coingecko did not price is absent, not zero')
+  assert.equal(first.has(SKR_MINT), false, 'a token Coingecko did not price is absent, not zero')
 })
 
 test('coingecko client: plan-gated endpoints degrade to empty instead of failing the briefing', async () => {

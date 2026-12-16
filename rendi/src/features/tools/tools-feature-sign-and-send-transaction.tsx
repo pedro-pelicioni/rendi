@@ -9,9 +9,9 @@ export function ToolsFeatureSignAndSendTransaction(props: UseWalletSignAndSendTr
 
   return (
     <ToolsUiActionCard
-      actionLabel="Sign and Send Transaction"
+      actionLabel="Sign and send"
       defaultText="Hello Solana!"
-      description="Create a memo transaction and submit it through the wallet."
+      description="Send a transaction that only carries this note. It moves no funds, but the network fee (a fraction of a cent in SOL) is paid by your wallet."
       isLoading={isPending}
       onSubmit={async (text) => {
         const signature = await mutateAsync(text)
@@ -22,7 +22,7 @@ export function ToolsFeatureSignAndSendTransaction(props: UseWalletSignAndSendTr
           title: 'Transaction sent',
         }
       }}
-      title="Sign and Send Transaction"
+      title="Send a note on chain"
     />
   )
 }

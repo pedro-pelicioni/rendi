@@ -1,0 +1,23 @@
+# Deploys the Rendi proxy (proxy/) on Render: https://render.com/docs/blueprint-spec
+# The keys are typed into the Render dashboard when the blueprint is created. They are never in this file.
+services:
+  - type: web
+    name: rendi-proxy
+    runtime: node
+    plan: free
+    rootDir: proxy
+    # The proxy has no dependencies, so there is nothing to install.
+    buildCommand: node --version
+    startCommand: node server.mjs
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: COINGECKO_API_KEY
+        sync: false
+      # "demo" for the free Demo key, "pro" for Analyst and above.
+      - key: COINGECKO_PLAN
+        value: demo
+      # A dedicated Solana mainnet RPC URL (Helius, Triton, QuickNode). The public one is heavily rate limited.
+      - key: SOLANA_RPC_URL
+        sync: false

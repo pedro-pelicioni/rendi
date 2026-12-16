@@ -1,26 +1,44 @@
-import Constants from 'expo-constants'
 import Ionicons from '@expo/vector-icons/Ionicons'
 import { useMutation } from '@tanstack/react-query'
-import { useMobileWallet } from '@wallet-ui/react-native-kit'
-import { Link } from 'expo-router'
-import { Button } from 'heroui-native/button'
-import { Card } from 'heroui-native/card'
-import { Pressable, ScrollView, Text, View } from 'react-native'
+import { type Account, useMobileWallet } from '@wallet-ui/react-native-kit'
+import Constants from 'expo-constants'
+import { useRouter } from 'expo-router'
+import { useToast } from 'heroui-native/toast'
+import type { ComponentProps } from 'react'
+import { Pressable, View } from 'react-native'
 
 import { buildNotificationContent } from '@/features/briefing/data-access/briefing-notification'
 import { requestNotifications, sendBriefingNow } from '@/features/briefing/data-access/notifications'
+import { useGame } from '@/features/game/data-access/game-store'
 import { $fills, $plan, lastWallet } from '@/features/plan/data-access/plan-store'
 import { api } from '@/features/shared/data-access/api'
-import { Attribution } from '@/features/shared/ui/pocket-ui'
-import { useTheme } from '@/features/shell/data-access/use-theme'
-import { ShellUiThemeSwitcher } from '@/features/shell/ui/shell-ui-theme-switcher'
+import {
+  Attribution,
+  Divider,
+  Figure,
+  GhostButton,
+  Notice,
+  Panel,
+  Screen,
+  ScreenTitle,
+  SectionTitle,
+  Tag,
+  Txt,
+} from '@/features/shared/ui/kit'
+import { color } from '@/features/shared/ui/theme'
+import { useSignedInAt } from '@/features/wallet/data-access/sign-in-store'
+import { useGetPrimarySkrDomain } from '@/features/wallet/data-access/use-get-primary-skr-domain'
+import { useHasSeekerGenesisToken } from '@/features/wallet/data-access/use-has-seeker-genesis-token'
+import { WalletUiConnectButton } from '@/features/wallet/ui/wallet-ui-connect-button'
+import { ellipsify } from '@/features/wallet/util/ellipsify'
+import { formatError } from '@/features/wallet/util/format-error'
 import packageJson from '../../../package.json'
 
 export function SettingsFeatureEntry() {
-  const { tintColor } = useTheme()
+  const router = useRouter()
   const wallet = useMobileWallet()
+  const game = useGame()
   const appName = Constants.expoConfig?.name ?? 'Rendi'
-  const appVersion = packageJson.version
 
   // Sends the real morning briefing right now, so nobody has to wait until tomorrow to see it.
   const testBriefing = useMutation({
@@ -35,75 +53,163 @@ export function SettingsFeatureEntry() {
   })
 
   return (
-    <ScrollView className="flex-1 bg-white dark:bg-black" contentContainerClassName="gap-6 px-4 py-2 pb-10">
-      <Card className="gap-3 p-5">
-        <View className="flex-row items-center gap-2">
-          <Ionicons color={tintColor} name="notifications-outline" size={22} />
-          <Card.Title className="flex-1 text-xl font-bold">Morning briefing</Card.Title>
+    <Screen inset>
+      <ScreenTitle title="Profile" />
+
+      {wallet.account ? (
+        <WalletPanel account={wallet.account} disconnect={wallet.disconnect} level={game.level} />
+      ) : (
+        <Panel>
+          <Txt tone="soft" variant="small">
+            Connect a wallet to see your numbers and keep your progress.
+          </Txt>
+          <WalletUiConnectButton connect={wallet.connect} />
+        </Panel>
+      )}
+
+      <Panel>
+        <SectionTitle>Your numbers</SectionTitle>
+        <View style={{ flexDirection: 'row' }}>
+          <Stat label="buys signed" value={game.buys} />
+          <Stat label="best streak" value={game.best} />
+          <Stat label="refused by the shield" value={game.shields} />
         </View>
-        <Card.Description className="leading-relaxed">
-          Rendi sends it every day at the time you chose in Daily buy. Send one now to see what it looks like.
-        </Card.Description>
-        <Button isDisabled={testBriefing.isPending} variant="outline" onPress={() => testBriefing.mutate()}>
-          {testBriefing.isPending ? 'Building your briefing…' : 'Send a test briefing'}
-        </Button>
-        {testBriefing.isError ? (
-          <Text className="text-sm text-red-600 dark:text-red-400">{testBriefing.error.message}</Text>
-        ) : null}
+      </Panel>
+
+      <Panel>
+        <View style={{ gap: 4 }}>
+          <Txt variant="heading">Morning briefing</Txt>
+          <Txt tone="muted" variant="small">
+            Rendi sends it every day at the time you chose in Missions. Send one now to see what it looks like.
+          </Txt>
+        </View>
+        <GhostButton
+          disabled={testBriefing.isPending}
+          icon="notifications-outline"
+          label={testBriefing.isPending ? 'Building your briefing…' : 'Send a test briefing'}
+          onPress={() => testBriefing.mutate()}
+        />
+        {testBriefing.isError ? <Notice text={testBriefing.error.message} title="Not sent" /> : null}
         {testBriefing.isSuccess ? (
-          <Text className="text-sm text-neutral-600 dark:text-neutral-300">Sent. Pull down your notifications.</Text>
+          <Txt tone="up" variant="small">
+            Sent. Pull down your notifications.
+          </Txt>
         ) : null}
-      </Card>
+      </Panel>
 
-      <SettingsLink
-        description="RPC and wallet authorization target."
-        href="/settings/cluster"
-        icon="server-outline"
-        tintColor={tintColor}
-        title="Cluster"
-      />
-      <SettingsLink
-        description="Sign a message or sign in with your wallet."
-        href="/tools"
-        icon="construct-outline"
-        tintColor={tintColor}
-        title="Wallet tools"
-      />
-      <ShellUiThemeSwitcher />
+      <Panel style={{ gap: 0, paddingVertical: 4 }}>
+        <LinkRow
+          icon="server-outline"
+          onPress={() => router.navigate('/settings/cluster')}
+          text="Which Solana network the app reads and signs on."
+          title="Cluster"
+        />
+        <Divider />
+        <LinkRow
+          icon="construct-outline"
+          onPress={() => router.navigate('/settings/wallet-tools')}
+          text="Sign a message or sign in with your wallet."
+          title="Wallet tools"
+        />
+      </Panel>
 
-      <View className="items-center gap-2 py-3">
+      <View style={{ alignItems: 'center', gap: 6, paddingTop: 4 }}>
         <Attribution />
-        <Text className="text-center text-muted">{`${appName} v${appVersion}`}</Text>
+        <Txt tone="dim" variant="small">{`${appName} v${packageJson.version}`}</Txt>
       </View>
-    </ScrollView>
+    </Screen>
   )
 }
 
-function SettingsLink({
-  description,
-  href,
+function WalletPanel({
+  account,
+  disconnect,
+  level,
+}: {
+  account: Account
+  disconnect: () => Promise<void>
+  level: number
+}) {
+  const { toast } = useToast()
+  const { data: skrName } = useGetPrimarySkrDomain(account.address)
+  const { data: isSeeker } = useHasSeekerGenesisToken(account.address)
+  const signedInAt = useSignedInAt(account.address)
+  const leave = useMutation({
+    mutationFn: disconnect,
+    onError: (error) =>
+      toast.show({
+        description: formatError(error),
+        label: 'Could not disconnect wallet',
+        placement: 'bottom',
+        variant: 'danger',
+      }),
+  })
+
+  return (
+    <Panel>
+      <View style={{ gap: 2 }}>
+        <Txt numberOfLines={1} variant="title">
+          {skrName ?? account.label ?? 'Wallet'}
+        </Txt>
+        <Figure size="sm" tone="muted">
+          {ellipsify(account.address, 6)}
+        </Figure>
+      </View>
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+        <Tag label={`Level ${level}`} tone="accent" />
+        {isSeeker ? <Tag label="Seeker verified" tone="up" /> : null}
+        {signedInAt ? <Tag label="Signed in" /> : null}
+      </View>
+      <GhostButton
+        disabled={leave.isPending}
+        icon="power"
+        label="Disconnect"
+        onPress={() => leave.mutate()}
+        tone="down"
+      />
+    </Panel>
+  )
+}
+
+function Stat({ label, value }: { label: string; value: number }) {
+  return (
+    <View style={{ flex: 1, gap: 2 }}>
+      <Figure size="lg">{value}</Figure>
+      <Txt tone="muted" variant="small">
+        {label}
+      </Txt>
+    </View>
+  )
+}
+
+function LinkRow({
   icon,
-  tintColor,
+  onPress,
+  text,
   title,
 }: {
-  description: string
-  href: '/settings/cluster' | '/tools'
-  icon: 'construct-outline' | 'server-outline'
-  tintColor: string
+  icon: ComponentProps<typeof Ionicons>['name']
+  onPress: () => void
+  text: string
   title: string
 }) {
   return (
-    <Link asChild href={href}>
-      <Pressable accessibilityRole="button">
-        <Card className="gap-2 p-5">
-          <View className="flex-row items-center gap-2">
-            <Ionicons color={tintColor} name={icon} size={22} />
-            <Card.Title className="flex-1 text-xl font-bold">{title}</Card.Title>
-            <Ionicons color={tintColor} name="chevron-forward" size={18} />
-          </View>
-          <Card.Description className="leading-relaxed">{description}</Card.Description>
-        </Card>
-      </Pressable>
-    </Link>
+    <Pressable
+      accessibilityRole="link"
+      onPress={onPress}
+      style={({ pressed }) => [
+        { alignItems: 'center', flexDirection: 'row', gap: 14, minHeight: 68, paddingVertical: 12 },
+        pressed && { opacity: 0.7 },
+      ]}
+    >
+      <Ionicons color={color.textSoft} name={icon} size={20} />
+      <View style={{ flex: 1 }}>
+        <Txt variant="heading">{title}</Txt>
+        <Txt tone="muted" variant="small">
+          {text}
+        </Txt>
+      </View>
+      <Ionicons color={color.dim} name="chevron-forward" size={18} />
+    </Pressable>
   )
 }

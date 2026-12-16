@@ -30,8 +30,10 @@
     "wallet-ui"
   ],
   "main": "./index.js",
-  "version": "0.0.0",
+  "version": "0.2.0",
   "dependencies": {
+    "@expo-google-fonts/geist": "^0.4.2",
+    "@expo-google-fonts/geist-mono": "^0.4.3",
     "@expo/metro-runtime": "~58.0.15",
     "@expo/vector-icons": "^15.0.2",
     "@nanostores/react": "^1.1.0",
@@ -47,6 +49,7 @@
     "expo-constants": "~58.0.13",
     "expo-dev-client": "~58.0.16",
     "expo-font": "~58.0.10",
+    "expo-haptics": "~58.0.8",
     "expo-linking": "~58.0.14",
     "expo-notifications": "~58.1.11",
     "expo-router": "~58.0.27",

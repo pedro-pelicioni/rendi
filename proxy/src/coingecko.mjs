@@ -17,6 +17,49 @@ export class CoinGeckoError extends Error {
  * Minimal Coingecko API client. The key only ever lives here, on the server.
  * `baseUrl` exists so tests can point the client at a stub.
  */
+/**
+ * Coingecko coin ids of the tokens every buy is paid with. When the onchain price endpoint has no price
+ * for one of them (it happens, even for USDC), the coin's market price is used instead of failing.
+ */
+const COIN_IDS = {
+  EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v: 'usd-coin',
+  Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB: 'tether',
+  So11111111111111111111111111111111111111112: 'solana',
+}
+
+const MAJOR_QUOTES = [
+  'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v', // USDC
+  'Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB', // USDT
+  'So11111111111111111111111111111111111111112', // SOL
+]
+const SETTLED_AFTER_MS = 8 * 86_400_000
+
+/**
+ * Pure: which pool to read a token's price history from.
+ * Anyone can open a pool against SOL or USDC with a made-up token and report a huge reserve, so the
+ * biggest pool on the list is not trusted. The other side has to be a major coin, a pool older than
+ * a week wins over a new one, and only then does size decide.
+ */
+export function pickHistoryPool(pools, mint, now = Date.now()) {
+  const candidates = []
+  for (const pool of pools) {
+    const base = pool?.relationships?.base_token?.data?.id?.replace(/^solana_/, '')
+    const quote = pool?.relationships?.quote_token?.data?.id?.replace(/^solana_/, '')
+    const other = base === mint ? quote : quote === mint ? base : null
+    const address = pool?.attributes?.address
+    if (!address || !other || other === mint || !MAJOR_QUOTES.includes(other)) continue
+    const created = Date.parse(pool.attributes.pool_created_at ?? '')
+    candidates.push({
+      address,
+      reserve: toNumber(pool.attributes.reserve_in_usd) ?? 0,
+      settled: Number.isFinite(created) && now - created > SETTLED_AFTER_MS,
+    })
+  }
+  const settled = candidates.filter((candidate) => candidate.settled)
+  const best = (settled.length > 0 ? settled : candidates).sort((a, b) => b.reserve - a.reserve)[0]
+  return best?.address ?? null
+}
+
 export function createCoinGecko({ apiKey, plan = 'pro', baseUrl, cache, fetchImpl = fetch }) {
   const root = baseUrl ?? BASE_URLS[plan]
   if (!root) throw new Error(`Unknown COINGECKO_PLAN "${plan}". Use "pro" or "demo".`)
@@ -45,6 +88,7 @@ export function createCoinGecko({ apiKey, plan = 'pro', baseUrl, cache, fetchImp
   /** Onchain prices, 24h change, liquidity and volume. Paid plans take 100 mints per call, Demo takes 30. */
   async function tokenPrices(mints) {
     const result = new Map()
+    const unpriced = new Map()
     for (const chunk of chunks(mints, plan === 'pro' ? 100 : 30)) {
       const json = await get(
         `/onchain/simple/networks/solana/token_price/${chunk.join(',')}`,
@@ -60,17 +104,48 @@ export function createCoinGecko({ apiKey, plan = 'pro', baseUrl, cache, fetchImp
       const a = json?.data?.attributes ?? {}
       for (const mint of chunk) {
         const price = toNumber(a.token_prices?.[mint])
-        if (price === null) continue
+        const liquidityUsd = toNumber(a.total_reserve_in_usd?.[mint])
+        if (price === null) {
+          if (COIN_IDS[mint]) unpriced.set(mint, liquidityUsd)
+          continue
+        }
         result.set(mint, {
           change24hPct: toNumber(a.h24_price_change_percentage?.[mint]),
-          liquidityUsd: toNumber(a.total_reserve_in_usd?.[mint]),
+          liquidityUsd,
           marketCapUsd: toNumber(a.market_cap_usd?.[mint]),
           priceUsd: price,
           volume24hUsd: toNumber(a.h24_volume_usd?.[mint]),
         })
       }
     }
+    if (unpriced.size > 0) await fillFromCoinPrices(result, unpriced)
     return result
+  }
+
+  /** Fills the price of a pay-with token from the coin's market price. The onchain answer stands if this fails. */
+  async function fillFromCoinPrices(result, unpriced) {
+    try {
+      const ids = [...unpriced.keys()].map((mint) => COIN_IDS[mint])
+      const json = await get(
+        '/simple/price',
+        { ids: ids.join(','), include_24hr_change: true, include_24hr_vol: true, include_market_cap: true, vs_currencies: 'usd' },
+        { ttlMs: 30_000 },
+      )
+      for (const [mint, liquidityUsd] of unpriced) {
+        const row = json?.[COIN_IDS[mint]]
+        const price = toNumber(row?.usd)
+        if (price === null) continue
+        result.set(mint, {
+          change24hPct: toNumber(row.usd_24h_change),
+          liquidityUsd,
+          marketCapUsd: toNumber(row.usd_market_cap),
+          priceUsd: price,
+          volume24hUsd: toNumber(row.usd_24h_vol),
+        })
+      }
+    } catch {
+      // Leave them unpriced: callers already handle a token with no price.
+    }
   }
 
   /** Name, symbol, decimals, image and Coingecko coin id for up to 30 mints per call. Cached for a day. */
@@ -107,8 +182,21 @@ export function createCoinGecko({ apiKey, plan = 'pro', baseUrl, cache, fetchImp
     return json?.data?.attributes ?? null
   }
 
+  /**
+   * Endpoints this key's plan turned down. They are not asked again for an hour, so a Demo key does not
+   * spend its per-minute limit on calls that can only fail.
+   */
+  const offPlanUntil = new Map()
+  const isOffPlan = (name) => (offPlanUntil.get(name) ?? 0) > Date.now()
+  function noteOffPlan(name, error) {
+    if (error instanceof CoinGeckoError && (error.status === 401 || error.status === 403)) {
+      offPlanUntil.set(name, Date.now() + 60 * 60_000)
+    }
+  }
+
   /** Wallet PnL (Analyst plan and above). Returns null when the plan does not include it. */
   async function walletPnl(wallet) {
+    if (isOffPlan('pnl')) return null
     try {
       const json = await get(
         `/onchain/wallets/${wallet}/pnl`,
@@ -117,6 +205,7 @@ export function createCoinGecko({ apiKey, plan = 'pro', baseUrl, cache, fetchImp
       )
       return json?.data?.attributes ?? null
     } catch (error) {
+      noteOffPlan('pnl', error)
       if (isPlanOrMissing(error)) return null
       throw error
     }
@@ -124,20 +213,41 @@ export function createCoinGecko({ apiKey, plan = 'pro', baseUrl, cache, fetchImp
 
   /** AI Coin Insights for one coin (Analyst plan and above). Returns [] when unavailable. */
   async function coinInsights(coinId, perPage = 2) {
+    if (isOffPlan('insights')) return []
     try {
       const json = await get('/insights', { coin_id: coinId, per_page: perPage }, { ttlMs: 30 * 60_000 })
       return Array.isArray(json) ? json : []
     } catch (error) {
+      noteOffPlan('insights', error)
       if (isPlanOrMissing(error)) return []
       throw error
     }
+  }
+
+  /**
+   * Daily closing prices in USD, oldest first, read from a pool chosen by pickHistoryPool.
+   * Returns [] when Coingecko has no trustworthy pool or no candles for the token.
+   */
+  async function tokenDailyCloses(mint, days = 7) {
+    const pools = await get(`/onchain/networks/solana/tokens/${mint}/pools`, { page: 1 }, { ttlMs: 6 * 60 * 60_000 })
+    const pool = pickHistoryPool(pools?.data ?? [], mint)
+    if (!pool) return []
+    const json = await get(
+      `/onchain/networks/solana/pools/${pool}/ohlcv/day`,
+      { currency: 'usd', limit: days, token: mint },
+      { ttlMs: 60 * 60_000 },
+    )
+    return (json?.data?.attributes?.ohlcv_list ?? [])
+      .map((candle) => ({ close: toNumber(candle?.[4]), time: Number(candle?.[0]) }))
+      .filter((candle) => candle.close !== null && Number.isFinite(candle.time))
+      .sort((a, b) => a.time - b.time)
   }
 
   async function ping() {
     return get('/ping', {}, { ttlMs: 0 })
   }
 
-  return { coinInsights, get, ping, plan, tokenInfo, tokenMetadata, tokenPrices, walletPnl }
+  return { coinInsights, get, ping, plan, tokenDailyCloses, tokenInfo, tokenMetadata, tokenPrices, walletPnl }
 }
 
 function isPlanOrMissing(error) {

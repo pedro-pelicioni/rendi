@@ -15,9 +15,9 @@ export function ToolsFeatureSignMessage({
 
   return (
     <ToolsUiActionCard
-      actionLabel="Sign Message"
+      actionLabel="Sign message"
       defaultText="Hello Solana!"
-      description="Sign a message payload with the connected account."
+      description="Sign any text with the connected wallet. Free: nothing is sent to the network."
       isLoading={isPending}
       onSubmit={async (text) => {
         const signedPayload = await mutateAsync(text)
@@ -28,7 +28,7 @@ export function ToolsFeatureSignMessage({
           title: 'Message signed',
         }
       }}
-      title="Sign Message"
+      title="Sign a message"
     />
   )
 }

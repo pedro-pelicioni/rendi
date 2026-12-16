@@ -4,8 +4,12 @@
  */
 export const PROXY_URL = (process.env.EXPO_PUBLIC_PROXY_URL ?? 'http://10.0.2.2:8788').replace(/\/+$/, '')
 
-/** Balances, prices and swaps are mainnet data, so the app defaults to mainnet. */
-export const MAINNET_RPC_URL = process.env.EXPO_PUBLIC_SOLANA_RPC_URL ?? 'https://api.mainnet-beta.solana.com'
+/**
+ * Balances, prices and swaps are mainnet data, so the app defaults to mainnet.
+ * Reads go through the Rendi server's read-only relay, so the RPC provider's key never ships in the APK.
+ * Sending is done by the wallet itself, not through this URL.
+ */
+export const MAINNET_RPC_URL = process.env.EXPO_PUBLIC_SOLANA_RPC_URL || `${PROXY_URL}/v1/rpc`
 
 export const SOL_MINT = 'So11111111111111111111111111111111111111112'
 export const USDC_MINT = 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v'

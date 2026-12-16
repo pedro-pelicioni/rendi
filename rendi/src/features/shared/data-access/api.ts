@@ -1,3 +1,5 @@
+import { atom } from 'nanostores'
+
 import { PROXY_URL } from '@/features/shared/data-access/config'
 import type { TokenFlag } from '@/features/review/data-access/verdict'
 
@@ -48,6 +50,7 @@ export interface Briefing {
 export interface Target {
   change24hPct?: number | null
   decimals: number
+  imageUrl?: string | null
   kind: 'crypto' | 'seeker' | 'stock'
   liquidityUsd?: number | null
   mint: string
@@ -111,6 +114,17 @@ export interface Quote {
   transaction: string
 }
 
+export interface WalletHistory {
+  asOf: string
+  attribution: string
+  /** The amounts are today's; only the prices move. */
+  basis: 'current-holdings'
+  days: number
+  points: { date: string; valueUsd: number }[]
+  tracked: string[]
+  wallet: string
+}
+
 export class ApiError extends Error {
   constructor(
     message: string,
@@ -122,31 +136,76 @@ export class ApiError extends Error {
   }
 }
 
+/** True while a request has been waiting long enough that the server is probably starting up. */
+export const $serverWaking = atom(false)
+
+const SLOW_AFTER_MS = 4_000
+const ATTEMPT_TIMEOUT_MS = 70_000
+const RETRY_DELAYS_MS = [3_000, 8_000]
+let slowRequests = 0
+
+function wait(ms: number) {
+  return new Promise((resolve) => setTimeout(resolve, ms))
+}
+
 async function get<T>(path: string, params: Record<string, number | string> = {}): Promise<T> {
   const query = Object.entries(params)
     .map(([key, value]) => `${encodeURIComponent(key)}=${encodeURIComponent(String(value))}`)
     .join('&')
-  let response: Response
+  const url = `${PROXY_URL}${path}${query ? `?${query}` : ''}`
+
+  let markedSlow = false
+  const slowTimer = setTimeout(() => {
+    markedSlow = true
+    slowRequests += 1
+    $serverWaking.set(true)
+  }, SLOW_AFTER_MS)
+
   try {
-    response = await fetch(`${PROXY_URL}${path}${query ? `?${query}` : ''}`, {
-      headers: { accept: 'application/json' },
-    })
-  } catch {
-    throw new ApiError('Could not reach the Rendi server. Check your connection.', 'network', 0)
+    // A sleeping server answers 502/503 or drops the connection while it starts, so those are retried.
+    for (let attempt = 0; ; attempt += 1) {
+      const canRetry = attempt < RETRY_DELAYS_MS.length
+      let response: Response
+      // AbortSignal.timeout is not available in every React Native runtime, so the timer is explicit.
+      const abort = new AbortController()
+      const attemptTimer = setTimeout(() => abort.abort(), ATTEMPT_TIMEOUT_MS)
+      try {
+        response = await fetch(url, { headers: { accept: 'application/json' }, signal: abort.signal })
+      } catch {
+        if (canRetry) {
+          await wait(RETRY_DELAYS_MS[attempt])
+          continue
+        }
+        throw new ApiError('Could not reach the Rendi server. Check your connection.', 'network', 0)
+      } finally {
+        clearTimeout(attemptTimer)
+      }
+      if ([502, 503, 504].includes(response.status) && canRetry) {
+        await wait(RETRY_DELAYS_MS[attempt])
+        continue
+      }
+      const json = (await response.json().catch(() => null)) as { error?: { code?: string; message?: string } } | null
+      if (!response.ok || !json) {
+        throw new ApiError(
+          json?.error?.message ?? `Server error (${response.status}).`,
+          json?.error?.code ?? 'server',
+          response.status,
+        )
+      }
+      return json as T
+    }
+  } finally {
+    clearTimeout(slowTimer)
+    if (markedSlow) {
+      slowRequests -= 1
+      if (slowRequests === 0) $serverWaking.set(false)
+    }
   }
-  const json = (await response.json().catch(() => null)) as { error?: { code?: string; message?: string } } | null
-  if (!response.ok || !json) {
-    throw new ApiError(
-      json?.error?.message ?? `Server error (${response.status}).`,
-      json?.error?.code ?? 'server',
-      response.status,
-    )
-  }
-  return json as T
 }
 
 export const api = {
   briefing: (wallet: string) => get<Briefing>('/v1/briefing', { wallet }),
+  history: (wallet: string) => get<WalletHistory>('/v1/history', { wallet }),
   quote: (params: { amountUsd: number; inputMint: string; outputMint: string; wallet: string }) =>
     get<Quote>('/v1/quote', params),
   targets: () => get<TargetsResponse>('/v1/targets'),

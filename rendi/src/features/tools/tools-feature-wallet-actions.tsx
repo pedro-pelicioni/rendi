@@ -17,19 +17,17 @@ export function ToolsFeatureWalletActions() {
     <ShellUiPage>
       {account ? (
         <>
+          <ToolsFeatureSignIn account={account} cluster={cluster.id} signIn={wallet.signIn} />
+          <ToolsFeatureSignMessage signMessages={wallet.signMessages} />
+          <ToolsFeatureSignTransaction account={account} client={client} signTransactions={wallet.signTransactions} />
           <ToolsFeatureSignAndSendTransaction
             account={account}
             client={client}
             getTransactionSigner={wallet.getTransactionSigner}
           />
-          <ToolsFeatureSignIn account={account} cluster={cluster.id} signIn={wallet.signIn} />
-          <ToolsFeatureSignMessage signMessages={wallet.signMessages} />
-          <ToolsFeatureSignTransaction account={account} client={client} signTransactions={wallet.signTransactions} />
         </>
       ) : (
-        <WalletUiConnectButton connect={connect} size="lg">
-          Connect Wallet
-        </WalletUiConnectButton>
+        <WalletUiConnectButton connect={connect} />
       )}
     </ShellUiPage>
   )
