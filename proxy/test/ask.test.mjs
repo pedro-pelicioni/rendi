@@ -10,6 +10,7 @@ import {
   MAX_COMPLETION_TOKENS,
   parseAsk,
   PER_WALLET_HOUR,
+  plainText,
   readAnswer,
   SYSTEM,
 } from '../src/ask.mjs'
@@ -83,6 +84,15 @@ test('readAnswer takes the message text and turns a refusal or an empty reply in
   assert.match(readAnswer({ choices: [{ finish_reason: 'content_filter', message: { content: '' } }] }), /cannot help/)
   assert.match(readAnswer({ choices: [{ finish_reason: 'length', message: { content: '' } }] }), /Ask me again/)
   assert.match(readAnswer(null), /Ask me again/)
+})
+
+test('plainText drops Markdown marks and the typographic characters the pixel font lacks', () => {
+  assert.equal(
+    plainText('## Hoard\nYour hoard holds **USDC 127.11 ≈ $127.21** and __SOL__.\n\n* USDC is low‑risk, 24 h `stable`.  \n• SOL moved 3.09%'),
+    'Hoard\nYour hoard holds USDC 127.11 ≈ $127.21 and SOL.\n\n- USDC is low-risk, 24 h stable.\n- SOL moved 3.09%',
+  )
+  assert.equal(plainText('Keep 2 * 3 = 6 as it is.'), 'Keep 2 * 3 = 6 as it is.')
+  assert.equal(readAnswer(reply('**Yes.** Your USDC is safe‑ish.')), 'Yes. Your USDC is safe-ish.')
 })
 
 test('one request per question: Groq by default, gpt-oss at low effort, and the fixed prompt first', async () => {

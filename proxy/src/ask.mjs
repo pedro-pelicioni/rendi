@@ -40,6 +40,7 @@ How you answer:
 - Answer from the numbers in <wallet_data> only. Quote them as given, with $ and %. If the data does not hold what they ask, say what is missing in one line.
 - Lead with the answer in one to three short sentences. Add at most three short bullet lines only when a list is clearer. Stay under 90 words.
 - Plain words. Explain any term a beginner would not know in the same sentence.
+- Plain text only: the app shows no Markdown. No asterisks, headings or tables; a list line starts with "- ".
 - This is not financial advice. Never tell them to buy or sell a specific token or amount, and never promise a return: rates are variable and markets fall. Lay out the trade-off and point to the Rendi tool that answers it (Shield, Radar, the Vault quest).
 - Say plainly when something looks risky: one token most of the wallet, tokens with almost no liquidity, yields far above the rest.
 - They sign everything in their own wallet. Never ask for a recovery phrase, private key or password, and say so if they offer one.
@@ -178,13 +179,30 @@ export function buildRequest({ context, messages, model = ASK_MODEL }) {
   return request
 }
 
+/**
+ * Pure: the answer as the app's chat bubble shows it, plain text in the app's fonts. Markdown marks go, and the
+ * typographic hyphens and narrow spaces some models write become plain ones the pixel font has.
+ */
+export function plainText(text) {
+  return String(text ?? '')
+    .replace(/[‐‑]/g, '-')
+    .replace(/[   ]/g, ' ')
+    .replace(/\*\*(.+?)\*\*/g, '$1')
+    .replace(/__(.+?)__/g, '$1')
+    .replace(/`([^`]*)`/g, '$1')
+    .replace(/^#{1,6}\s+/gm, '')
+    .replace(/^(\s*)[*•]\s+/gm, '$1- ')
+    .replace(/[ \t]+$/gm, '')
+    .trim()
+}
+
 /** Pure: the text of Ren's answer, or a plain line when the model declined or ran out of room. */
 export function readAnswer(response) {
   const choice = response?.choices?.[0]
   const content = choice?.message?.content
-  const text = (
-    typeof content === 'string' ? content : Array.isArray(content) ? content.map((part) => part?.text ?? '').join('') : ''
-  ).trim()
+  const text = plainText(
+    typeof content === 'string' ? content : Array.isArray(content) ? content.map((part) => part?.text ?? '').join('') : '',
+  )
   if (text) return text
   if (choice?.message?.refusal || choice?.finish_reason === 'content_filter') {
     return 'I cannot help with that one. Ask me about your wallet, your yields or your quests.'
