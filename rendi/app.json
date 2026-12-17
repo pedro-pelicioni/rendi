@@ -10,7 +10,7 @@
       "blockedPermissions": ["android.permission.SYSTEM_ALERT_WINDOW"],
       "package": "app.rendi.mobile",
       "predictiveBackGestureEnabled": false,
-      "versionCode": 4
+      "versionCode": 5
     },
     "experiments": {
       "reactCompiler": true,
@@ -102,6 +102,6 @@
       "output": "static"
     },
     "backgroundColor": "#000000",
-    "version": "0.2.2"
+    "version": "0.2.3"
   }
 }
