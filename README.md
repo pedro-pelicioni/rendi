@@ -108,9 +108,9 @@ How the data drives the game:
 Data is attributed on every screen that shows it, and on the wide widget ("Data provided by CoinGecko").
 
 Other sources: swap routes and transactions from the Jupiter Swap API; lending and staking rates from
-DefiLlama; Kamino deposit transactions from Pods; Ren's answers from OpenAI (the server
-sends the conversation, the wallet's holdings and value, the rates for the player's class and the game
-state; never the wallet address).
+DefiLlama; Kamino deposit transactions from Pods; Ren's answers from OpenAI's open-weight model
+gpt-oss-120b, served by Groq (the server sends the conversation, the wallet's holdings and value, the rates
+for the player's class and the game state; never the wallet address).
 
 ## How Solana and the Seeker are used
 
@@ -150,11 +150,12 @@ npm start
 
 `.env` is git-ignored. The variables are listed with comments in [`proxy/.env.example`](proxy/.env.example):
 `COINGECKO_API_KEY`, `COINGECKO_PLAN`, `SOLANA_RPC_URL`, `JUPITER_API_URL`, `PODS_API_KEY`,
-`OPENAI_API_KEY`, `OPENAI_MODEL` and more. Check it with `curl http://localhost:8788/health`.
+`ASK_API_KEY` (a Groq key; Groq has a free plan), `ASK_API_URL`, `ASK_MODEL` and more. Check it with
+`curl http://localhost:8788/health`.
 
 Without a CoinGecko key the proxy still answers from CoinGecko's keyless public endpoints, at a much lower
-rate limit; `/health` then says `"marketData": "public"`. Without an OpenAI key, Ren's chat says it cannot
-talk yet and everything else works.
+rate limit; `/health` then says `"marketData": "public"`. Without `ASK_API_KEY`, Ren's chat says it cannot
+talk yet, and the quest that asks you to talk to Ren waits; everything else works.
 
 | Route | Returns |
 | --- | --- |

@@ -1,9 +1,14 @@
 import { BadRequest } from './quote.mjs'
 import { isSolanaAddress } from './tokens.mjs'
 
-/** OpenAI's model for production use that balances intelligence and cost. OPENAI_MODEL on the server can change it. */
-export const ASK_MODEL = 'gpt-6.2-sol'
-export const OPENAI_URL = 'https://api.openai.com/v1/responses'
+/**
+ * Ren talks through any OpenAI-compatible Chat Completions API. The default is OpenAI's open-weight gpt-oss-120b,
+ * served by Groq, which has a free plan. ASK_API_URL and ASK_MODEL on the server change either one.
+ */
+export const ASK_URL = 'https://api.groq.com/openai/v1/chat/completions'
+export const ASK_MODEL = 'openai/gpt-oss-120b'
+/** Room for a short reasoning pass and an answer under 90 words. A free plan counts it against its tokens a minute. */
+export const MAX_COMPLETION_TOKENS = 1_500
 const TIMEOUT_MS = 45_000
 export const MAX_TURNS = 12
 export const MAX_QUESTION_CHARS = 600
@@ -21,7 +26,7 @@ export class AskError extends Error {
   }
 }
 
-/** Fixed, and first in every request, so OpenAI's prompt cache can reuse it. Everything that changes per question goes after it. */
+/** Fixed, and first in every request, so a provider's prompt cache can reuse it. Everything that changes per question goes after it. */
 export const SYSTEM = `You are Ren, a small pixel dragon who lives in Rendi, a Solana app on the Seeker phone. Rendi turns good money habits into an 8-bit game: the player grows a base and explores a map by doing real things with their own wallet. You guard their hoard and answer questions about it.
 
 What the player can do in Rendi:
@@ -162,26 +167,26 @@ export function buildContext({ briefing, game, now = new Date(), profile, yields
 
 /** Pure: the request for one question. Ren's fixed prompt leads, then this wallet's data, then the chat. */
 export function buildRequest({ context, messages, model = ASK_MODEL }) {
-  return {
-    input: [{ content: SYSTEM, role: 'developer' }, { content: context, role: 'developer' }, ...messages],
-    max_output_tokens: 4_000,
+  const request = {
+    max_completion_tokens: MAX_COMPLETION_TOKENS,
+    // One system message, so every provider reads it the same way: the fixed prompt first, then this wallet's data.
+    messages: [{ content: [SYSTEM, context].filter(Boolean).join('\n\n'), role: 'system' }, ...messages],
     model,
-    reasoning: { effort: 'low' },
-    // Wallet data is not kept on OpenAI's side: the app resends the chat each time.
-    store: false,
   }
+  // gpt-oss thinks briefly before answering; its reasoning text is not needed, only the answer.
+  if (model.startsWith('openai/gpt-oss')) Object.assign(request, { include_reasoning: false, reasoning_effort: 'low' })
+  return request
 }
 
 /** Pure: the text of Ren's answer, or a plain line when the model declined or ran out of room. */
 export function readAnswer(response) {
-  const parts = (response?.output ?? []).filter((item) => item?.type === 'message').flatMap((item) => item.content ?? [])
-  const text = parts
-    .filter((part) => part?.type === 'output_text')
-    .map((part) => part.text)
-    .join('')
-    .trim()
+  const choice = response?.choices?.[0]
+  const content = choice?.message?.content
+  const text = (
+    typeof content === 'string' ? content : Array.isArray(content) ? content.map((part) => part?.text ?? '').join('') : ''
+  ).trim()
   if (text) return text
-  if (parts.some((part) => part?.type === 'refusal') || response?.incomplete_details?.reason === 'content_filter') {
+  if (choice?.message?.refusal || choice?.finish_reason === 'content_filter') {
     return 'I cannot help with that one. Ask me about your wallet, your yields or your quests.'
   }
   return 'I lost my words for a moment. Ask me again?'
@@ -193,6 +198,7 @@ export function createAsk({
   fetchImpl = fetch,
   model = ASK_MODEL,
   now = () => Date.now(),
+  url = ASK_URL,
 }) {
   const perWallet = new Map()
   let day = ''
@@ -215,11 +221,11 @@ export function createAsk({
     today++
   }
 
-  /** One try again when OpenAI is down for a moment, as the official clients do. */
+  /** One try again when the provider is down for a moment, as the official clients do. */
   async function post(body) {
     for (let attempt = 1; ; attempt++) {
       try {
-        const response = await fetchImpl(OPENAI_URL, {
+        const response = await fetchImpl(url, {
           body,
           headers: { authorization: `Bearer ${apiKey}`, 'content-type': 'application/json' },
           method: 'POST',
@@ -229,7 +235,7 @@ export function createAsk({
         return response
       } catch (error) {
         if (attempt < 2) continue
-        console.error(`openai: ${error.message}`)
+        console.error(`ask: ${error.message}`)
         throw new AskError(502, 'ask', 'Ren did not answer. Try again shortly.')
       }
     }
@@ -237,22 +243,24 @@ export function createAsk({
 
   return {
     enabled: Boolean(apiKey),
+    host: new URL(url).host,
     model,
     async answer({ context, messages, wallet }) {
-      if (!apiKey) throw new AskError(503, 'ask-key', 'Ren cannot talk yet: this server has no OpenAI key.')
+      if (!apiKey) throw new AskError(503, 'ask-key', 'Ren cannot talk yet: this server has no key for the chat.')
       take(wallet)
       const response = await post(JSON.stringify(buildRequest({ context, messages, model })))
       const body = await response.json().catch(() => null)
       if (!response.ok) {
-        const code = body?.error?.code ?? ''
-        console.error(`openai ${response.status} ${code}: ${body?.error?.message ?? response.statusText}`)
+        const code = body?.error?.code ?? body?.error?.type ?? ''
+        console.error(`ask ${response.status} ${code}: ${body?.error?.message ?? response.statusText}`)
         if (response.status === 401 || response.status === 403) {
-          throw new AskError(503, 'ask-key', 'Ren cannot talk yet: the server key for OpenAI is not working.')
+          throw new AskError(503, 'ask-key', 'Ren cannot talk yet: the server key for the chat is not working.')
         }
-        if (code === 'insufficient_quota') {
-          throw new AskError(503, 'ask-key', 'Ren cannot talk yet: the OpenAI account behind this server has no credit.')
+        if (code === 'insufficient_quota' || code === 'credit_balance_exhausted') {
+          throw new AskError(503, 'ask-key', 'Ren cannot talk yet: the account behind this server has no credit.')
         }
-        if (response.status === 429) throw new AskError(429, 'ask-busy', 'Ren is busy. Ask again in a minute.')
+        // 413: one request over a free plan's tokens a minute.
+        if (response.status === 429 || response.status === 413) throw new AskError(429, 'ask-busy', 'Ren is busy. Ask again in a minute.')
         throw new AskError(502, 'ask', 'Ren did not answer. Try again shortly.')
       }
       return { answer: clip(readAnswer(body), MAX_ANSWER_CHARS), model: body?.model ?? model }

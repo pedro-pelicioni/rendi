@@ -3,10 +3,11 @@ import { test } from 'node:test'
 
 import {
   ASK_MODEL,
+  ASK_URL,
   AskError,
   buildContext,
   createAsk,
-  OPENAI_URL,
+  MAX_COMPLETION_TOKENS,
   parseAsk,
   PER_WALLET_HOUR,
   readAnswer,
@@ -66,31 +67,25 @@ test('the context holds the real numbers, the yields and the game, marked as dat
   assert.match(buildContext({ briefing: null, game: null, profile: 'steady', yields: null }), /could not be loaded/)
 })
 
-/** A reply shaped like OpenAI's Responses API: reasoning first, then the message. */
+/** A reply shaped like a Chat Completions answer from gpt-oss on Groq, its reasoning left out. */
 const reply = (text, extra = {}) => ({
-  model: 'gpt-6.2-sol-2026-11-17',
-  output: [
-    { summary: [], type: 'reasoning' },
-    { content: [{ text, type: 'output_text' }], role: 'assistant', type: 'message' },
-  ],
-  status: 'completed',
+  choices: [{ finish_reason: 'stop', index: 0, message: { content: text, role: 'assistant' } }],
+  model: 'openai/gpt-oss-120b',
+  object: 'chat.completion',
   ...extra,
 })
 const json = (status, body) => ({ json: async () => body, ok: status < 400, status, statusText: String(status) })
 
-test('readAnswer joins the text and turns a refusal or an empty reply into a plain line', () => {
-  assert.equal(
-    readAnswer({ output: [{ content: [{ text: 'Hi ', type: 'output_text' }, { text: 'there', type: 'output_text' }], type: 'message' }] }),
-    'Hi there',
-  )
-  assert.equal(readAnswer(reply('Your SOL fell 4%.')), 'Your SOL fell 4%.')
-  assert.match(readAnswer({ output: [{ content: [{ refusal: 'No.', type: 'refusal' }], type: 'message' }] }), /cannot help/)
-  assert.match(readAnswer({ incomplete_details: { reason: 'content_filter' }, output: [], status: 'incomplete' }), /cannot help/)
-  assert.match(readAnswer({ incomplete_details: { reason: 'max_output_tokens' }, output: [{ type: 'reasoning' }] }), /Ask me again/)
+test('readAnswer takes the message text and turns a refusal or an empty reply into a plain line', () => {
+  assert.equal(readAnswer(reply('  Your SOL fell 4%. ')), 'Your SOL fell 4%.')
+  assert.equal(readAnswer({ choices: [{ message: { content: [{ text: 'Hi ', type: 'text' }, { text: 'there', type: 'text' }] } }] }), 'Hi there')
+  assert.match(readAnswer({ choices: [{ message: { content: null, refusal: 'No.' } }] }), /cannot help/)
+  assert.match(readAnswer({ choices: [{ finish_reason: 'content_filter', message: { content: '' } }] }), /cannot help/)
+  assert.match(readAnswer({ choices: [{ finish_reason: 'length', message: { content: '' } }] }), /Ask me again/)
   assert.match(readAnswer(null), /Ask me again/)
 })
 
-test('one request per question: the model, low effort, nothing stored, and the fixed prompt first', async () => {
+test('one request per question: Groq by default, gpt-oss at low effort, and the fixed prompt first', async () => {
   const sent = []
   const fetchImpl = async (url, init) => {
     sent.push({ init, url })
@@ -99,28 +94,37 @@ test('one request per question: the model, low effort, nothing stored, and the f
   const ask = createAsk({ apiKey: 'test-key', fetchImpl })
   assert.equal(ask.enabled, true)
   assert.equal(ask.model, ASK_MODEL)
+  assert.equal(ask.host, 'api.groq.com')
   const answer = await ask.answer({ context: '<wallet_data>x</wallet_data>', messages: [{ content: 'Why?', role: 'user' }], wallet: WALLET })
-  assert.deepEqual(answer, { answer: 'Your SOL fell 4%.', model: 'gpt-6.2-sol-2026-11-17' })
+  assert.deepEqual(answer, { answer: 'Your SOL fell 4%.', model: 'openai/gpt-oss-120b' })
 
   assert.equal(sent.length, 1)
-  assert.equal(sent[0].url, OPENAI_URL)
+  assert.equal(sent[0].url, ASK_URL)
   assert.equal(sent[0].init.method, 'POST')
   assert.equal(sent[0].init.headers.authorization, 'Bearer test-key')
   const body = JSON.parse(sent[0].init.body)
-  assert.equal(body.model, 'gpt-6.2-sol')
-  assert.deepEqual(body.reasoning, { effort: 'low' })
-  assert.equal(body.store, false)
-  assert.equal(body.instructions, undefined)
-  assert.deepEqual(body.input[0], { content: SYSTEM, role: 'developer' })
-  assert.deepEqual(body.input[1], { content: '<wallet_data>x</wallet_data>', role: 'developer' })
-  assert.deepEqual(body.input[2], { content: 'Why?', role: 'user' })
+  assert.equal(body.model, 'openai/gpt-oss-120b')
+  assert.equal(body.reasoning_effort, 'low')
+  assert.equal(body.include_reasoning, false)
+  assert.equal(body.max_completion_tokens, MAX_COMPLETION_TOKENS)
+  assert.equal(body.messages.length, 2)
+  assert.deepEqual(body.messages[0], { content: `${SYSTEM}\n\n<wallet_data>x</wallet_data>`, role: 'system' })
+  assert.ok(body.messages[0].content.startsWith(SYSTEM))
+  assert.deepEqual(body.messages[1], { content: 'Why?', role: 'user' })
 
-  const other = createAsk({ apiKey: 'k', fetchImpl, model: 'gpt-6-luna' })
+  // Another provider and model: no gpt-oss settings, which other models would refuse.
+  const other = createAsk({ apiKey: 'k', fetchImpl, model: 'gpt-6-luna', url: 'https://api.openai.com/v1/chat/completions' })
+  assert.equal(other.host, 'api.openai.com')
   await other.answer({ context: '', messages: [{ content: 'hi', role: 'user' }], wallet: WALLET })
-  assert.equal(JSON.parse(sent[1].init.body).model, 'gpt-6-luna')
+  assert.equal(sent[1].url, 'https://api.openai.com/v1/chat/completions')
+  const otherBody = JSON.parse(sent[1].init.body)
+  assert.equal(otherBody.model, 'gpt-6-luna')
+  assert.equal(otherBody.reasoning_effort, undefined)
+  assert.equal(otherBody.include_reasoning, undefined)
+  assert.deepEqual(otherBody.messages[0], { content: SYSTEM, role: 'system' })
 })
 
-test('OpenAI errors become plain lines, and a server error is tried once more', async () => {
+test('provider errors become plain lines, and a server error is tried once more', async () => {
   const question = { context: '', messages: [{ content: 'hi', role: 'user' }], wallet: WALLET }
   const failing = (status, error) => createAsk({ apiKey: 'k', fetchImpl: async () => json(status, { error }) })
   const silent = console.error
@@ -131,7 +135,14 @@ test('OpenAI errors become plain lines, and a server error is tried once more', 
       failing(429, { code: 'insufficient_quota', message: 'no credit' }).answer(question),
       (error) => error.code === 'ask-key' && /credit/.test(error.message),
     )
+    await assert.rejects(
+      failing(429, { code: 'credit_balance_exhausted', message: 'You have no credits remaining.' }).answer(question),
+      (error) => error.code === 'ask-key' && /credit/.test(error.message),
+    )
     await assert.rejects(failing(429, { code: 'rate_limit_exceeded' }).answer(question), (error) => error.code === 'ask-busy')
+    // Groq's documented error has a type and a message, and no code.
+    await assert.rejects(failing(429, { message: 'Rate limit reached', type: 'tokens' }).answer(question), (error) => error.code === 'ask-busy')
+    await assert.rejects(failing(413, { message: 'Request too large', type: 'tokens' }).answer(question), (error) => error.code === 'ask-busy')
     await assert.rejects(failing(400, { message: 'bad' }).answer(question), (error) => error.code === 'ask' && error.status === 502)
 
     let calls = 0

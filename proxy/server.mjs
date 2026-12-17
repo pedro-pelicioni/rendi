@@ -21,9 +21,10 @@ const rpcUrl = env.SOLANA_RPC_URL || 'https://api.mainnet-beta.solana.com'
 const cache = createCache()
 const deps = {
   ask: createAsk({
-    apiKey: env.OPENAI_API_KEY,
+    apiKey: env.ASK_API_KEY,
     dailyLimit: Number(env.ASK_DAILY_LIMIT) || undefined,
-    model: env.OPENAI_MODEL || undefined,
+    model: env.ASK_MODEL || undefined,
+    url: env.ASK_API_URL || undefined,
   }),
   cache,
   coingecko: createCoinGecko({
@@ -98,8 +99,9 @@ async function route(url) {
 
   if (path === '/' || path === '/health') {
     return {
+      askHost: deps.ask.host,
       askModel: deps.ask.model,
-      hasOpenAiKey: deps.ask.enabled,
+      hasAskKey: deps.ask.enabled,
       hasCoingeckoKey: Boolean(env.COINGECKO_API_KEY),
       hasPodsKey: deps.pods.enabled,
       // "public" means no key is set and Coingecko's keyless endpoints are in use: same data, low rate limit.
