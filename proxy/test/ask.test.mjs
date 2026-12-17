@@ -1,7 +1,17 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
-import { ASK_MODEL, AskError, buildContext, createAsk, parseAsk, PER_WALLET_HOUR, readAnswer, SYSTEM } from '../src/ask.mjs'
+import {
+  ASK_MODEL,
+  AskError,
+  buildContext,
+  createAsk,
+  OPENAI_URL,
+  parseAsk,
+  PER_WALLET_HOUR,
+  readAnswer,
+  SYSTEM,
+} from '../src/ask.mjs'
 
 const WALLET = '7u3HeHxYDLhnCoErrtycNokbQYbWGzLs6JSDqGAv5PfF'
 
@@ -56,45 +66,97 @@ test('the context holds the real numbers, the yields and the game, marked as dat
   assert.match(buildContext({ briefing: null, game: null, profile: 'steady', yields: null }), /could not be loaded/)
 })
 
-test('readAnswer joins the text and turns a refusal into a plain line', () => {
-  assert.equal(readAnswer({ content: [{ text: 'Hi ', type: 'text' }, { text: 'there', type: 'text' }], stop_reason: 'end_turn' }), 'Hi there')
-  assert.match(readAnswer({ content: [], stop_reason: 'refusal' }), /cannot help/)
-  assert.match(readAnswer({ content: [{ thinking: '', type: 'thinking' }], stop_reason: 'end_turn' }), /Ask me again/)
+/** A reply shaped like OpenAI's Responses API: reasoning first, then the message. */
+const reply = (text, extra = {}) => ({
+  model: 'gpt-6.2-sol-2026-11-17',
+  output: [
+    { summary: [], type: 'reasoning' },
+    { content: [{ text, type: 'output_text' }], role: 'assistant', type: 'message' },
+  ],
+  status: 'completed',
+  ...extra,
+})
+const json = (status, body) => ({ json: async () => body, ok: status < 400, status, statusText: String(status) })
+
+test('readAnswer joins the text and turns a refusal or an empty reply into a plain line', () => {
+  assert.equal(
+    readAnswer({ output: [{ content: [{ text: 'Hi ', type: 'output_text' }, { text: 'there', type: 'output_text' }], type: 'message' }] }),
+    'Hi there',
+  )
+  assert.equal(readAnswer(reply('Your SOL fell 4%.')), 'Your SOL fell 4%.')
+  assert.match(readAnswer({ output: [{ content: [{ refusal: 'No.', type: 'refusal' }], type: 'message' }] }), /cannot help/)
+  assert.match(readAnswer({ incomplete_details: { reason: 'content_filter' }, output: [], status: 'incomplete' }), /cannot help/)
+  assert.match(readAnswer({ incomplete_details: { reason: 'max_output_tokens' }, output: [{ type: 'reasoning' }] }), /Ask me again/)
+  assert.match(readAnswer(null), /Ask me again/)
 })
 
-test('one request per question: the model, low effort, fallbacks, and the cached system prompt first', async () => {
+test('one request per question: the model, low effort, nothing stored, and the fixed prompt first', async () => {
   const sent = []
-  const client = {
-    beta: {
-      messages: {
-        create: async (params) => {
-          sent.push(params)
-          return { content: [{ text: 'Your SOL fell 4%.', type: 'text' }], model: ASK_MODEL, stop_reason: 'end_turn' }
-        },
-      },
-    },
+  const fetchImpl = async (url, init) => {
+    sent.push({ init, url })
+    return json(200, reply('Your SOL fell 4%.'))
   }
-  const ask = createAsk({ client })
+  const ask = createAsk({ apiKey: 'test-key', fetchImpl })
   assert.equal(ask.enabled, true)
-  const reply = await ask.answer({ context: '<wallet_data>x</wallet_data>', messages: [{ content: 'Why?', role: 'user' }], wallet: WALLET })
-  assert.deepEqual(reply, { answer: 'Your SOL fell 4%.', model: ASK_MODEL })
-  const [params] = sent
-  assert.equal(params.model, 'claude-opus-5-5')
-  assert.deepEqual(params.output_config, { effort: 'low' })
-  assert.equal(params.fallbacks, 'default')
-  assert.deepEqual(params.betas, ['server-side-fallback-2026-07-01'])
-  assert.equal(params.system[0].text, SYSTEM)
-  assert.deepEqual(params.system[0].cache_control, { type: 'ephemeral' })
-  assert.equal(params.system[1].text, '<wallet_data>x</wallet_data>')
-  assert.equal(params.thinking, undefined)
+  assert.equal(ask.model, ASK_MODEL)
+  const answer = await ask.answer({ context: '<wallet_data>x</wallet_data>', messages: [{ content: 'Why?', role: 'user' }], wallet: WALLET })
+  assert.deepEqual(answer, { answer: 'Your SOL fell 4%.', model: 'gpt-6.2-sol-2026-11-17' })
+
+  assert.equal(sent.length, 1)
+  assert.equal(sent[0].url, OPENAI_URL)
+  assert.equal(sent[0].init.method, 'POST')
+  assert.equal(sent[0].init.headers.authorization, 'Bearer test-key')
+  const body = JSON.parse(sent[0].init.body)
+  assert.equal(body.model, 'gpt-6.2-sol')
+  assert.deepEqual(body.reasoning, { effort: 'low' })
+  assert.equal(body.store, false)
+  assert.equal(body.instructions, undefined)
+  assert.deepEqual(body.input[0], { content: SYSTEM, role: 'developer' })
+  assert.deepEqual(body.input[1], { content: '<wallet_data>x</wallet_data>', role: 'developer' })
+  assert.deepEqual(body.input[2], { content: 'Why?', role: 'user' })
+
+  const other = createAsk({ apiKey: 'k', fetchImpl, model: 'gpt-6-luna' })
+  await other.answer({ context: '', messages: [{ content: 'hi', role: 'user' }], wallet: WALLET })
+  assert.equal(JSON.parse(sent[1].init.body).model, 'gpt-6-luna')
+})
+
+test('OpenAI errors become plain lines, and a server error is tried once more', async () => {
+  const question = { context: '', messages: [{ content: 'hi', role: 'user' }], wallet: WALLET }
+  const failing = (status, error) => createAsk({ apiKey: 'k', fetchImpl: async () => json(status, { error }) })
+  const silent = console.error
+  console.error = () => {}
+  try {
+    await assert.rejects(failing(401, { message: 'bad key' }).answer(question), (error) => error.code === 'ask-key' && error.status === 503)
+    await assert.rejects(
+      failing(429, { code: 'insufficient_quota', message: 'no credit' }).answer(question),
+      (error) => error.code === 'ask-key' && /credit/.test(error.message),
+    )
+    await assert.rejects(failing(429, { code: 'rate_limit_exceeded' }).answer(question), (error) => error.code === 'ask-busy')
+    await assert.rejects(failing(400, { message: 'bad' }).answer(question), (error) => error.code === 'ask' && error.status === 502)
+
+    let calls = 0
+    const flaky = createAsk({ apiKey: 'k', fetchImpl: async () => (++calls === 1 ? json(503, {}) : json(200, reply('back'))) })
+    assert.equal((await flaky.answer(question)).answer, 'back')
+    assert.equal(calls, 2)
+
+    const down = createAsk({
+      apiKey: 'k',
+      fetchImpl: async () => {
+        throw new TypeError('fetch failed')
+      },
+    })
+    await assert.rejects(down.answer(question), (error) => error instanceof AskError && error.code === 'ask')
+  } finally {
+    console.error = silent
+  }
 })
 
 test('no key, no Ren; and the hourly and daily limits hold', async () => {
   await assert.rejects(createAsk({}).answer({ context: '', messages: [], wallet: WALLET }), (error) => error instanceof AskError && error.code === 'ask-key')
 
-  const client = { beta: { messages: { create: async () => ({ content: [{ text: 'ok', type: 'text' }], model: ASK_MODEL, stop_reason: 'end_turn' }) } } }
+  const fetchImpl = async () => json(200, reply('ok'))
   let time = Date.parse('2026-12-16T10:00:00Z')
-  const ask = createAsk({ client, dailyLimit: PER_WALLET_HOUR + 2, now: () => time })
+  const ask = createAsk({ apiKey: 'k', dailyLimit: PER_WALLET_HOUR + 2, fetchImpl, now: () => time })
   const question = { context: '', messages: [{ content: 'hi', role: 'user' }], wallet: WALLET }
   for (let index = 0; index < PER_WALLET_HOUR; index++) await ask.answer(question)
   await assert.rejects(ask.answer(question), (error) => error.code === 'ask-rate')
@@ -103,5 +165,5 @@ test('no key, no Ren; and the hourly and daily limits hold', async () => {
   await ask.answer({ ...question, wallet: 'So11111111111111111111111111111111111111112' })
   await assert.rejects(ask.answer(question), (error) => error.code === 'ask-daily')
   time += 24 * 3_600_000
-  assert.deepEqual(await ask.answer(question), { answer: 'ok', model: ASK_MODEL })
+  assert.equal((await ask.answer(question)).answer, 'ok')
 })

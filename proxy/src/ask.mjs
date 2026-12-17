@@ -1,10 +1,10 @@
 import { BadRequest } from './quote.mjs'
 import { isSolanaAddress } from './tokens.mjs'
 
-// Loaded when present: a server built without its packages still serves everything else, and Ren says he cannot talk.
-const Anthropic = await import('@anthropic-ai/sdk').then((module) => module.default).catch(() => null)
-
-export const ASK_MODEL = 'claude-opus-5-5'
+/** OpenAI's model for production use that balances intelligence and cost. OPENAI_MODEL on the server can change it. */
+export const ASK_MODEL = 'gpt-6.2-sol'
+export const OPENAI_URL = 'https://api.openai.com/v1/responses'
+const TIMEOUT_MS = 45_000
 export const MAX_TURNS = 12
 export const MAX_QUESTION_CHARS = 600
 export const MAX_ANSWER_CHARS = 2_000
@@ -21,7 +21,7 @@ export class AskError extends Error {
   }
 }
 
-/** Fixed, so the prompt cache can hold it. Everything that changes per question goes after it. */
+/** Fixed, and first in every request, so OpenAI's prompt cache can reuse it. Everything that changes per question goes after it. */
 export const SYSTEM = `You are Ren, a small pixel dragon who lives in Rendi, a Solana app on the Seeker phone. Rendi turns good money habits into an 8-bit game: the player grows a base and explores a map by doing real things with their own wallet. You guard their hoard and answer questions about it.
 
 What the player can do in Rendi:
@@ -160,21 +160,40 @@ export function buildContext({ briefing, game, now = new Date(), profile, yields
   return `${wallet}\n<game>\n${facts.join('\n')}\n</game>`
 }
 
-/** Pure: the text of Ren's answer, or a plain line when the model declined. */
-export function readAnswer(message) {
-  if (message.stop_reason === 'refusal') {
-    return 'I cannot help with that one. Ask me about your wallet, your yields or your quests.'
+/** Pure: the request for one question. Ren's fixed prompt leads, then this wallet's data, then the chat. */
+export function buildRequest({ context, messages, model = ASK_MODEL }) {
+  return {
+    input: [{ content: SYSTEM, role: 'developer' }, { content: context, role: 'developer' }, ...messages],
+    max_output_tokens: 4_000,
+    model,
+    reasoning: { effort: 'low' },
+    // Wallet data is not kept on OpenAI's side: the app resends the chat each time.
+    store: false,
   }
-  const text = message.content
-    .filter((block) => block.type === 'text')
-    .map((block) => block.text)
-    .join('')
-    .trim()
-  return text || 'I lost my words for a moment. Ask me again?'
 }
 
-export function createAsk({ apiKey, client, dailyLimit = DEFAULT_DAILY_LIMIT, now = () => Date.now() }) {
-  const anthropic = client ?? (apiKey && Anthropic ? new Anthropic({ apiKey, maxRetries: 1, timeout: 45_000 }) : null)
+/** Pure: the text of Ren's answer, or a plain line when the model declined or ran out of room. */
+export function readAnswer(response) {
+  const parts = (response?.output ?? []).filter((item) => item?.type === 'message').flatMap((item) => item.content ?? [])
+  const text = parts
+    .filter((part) => part?.type === 'output_text')
+    .map((part) => part.text)
+    .join('')
+    .trim()
+  if (text) return text
+  if (parts.some((part) => part?.type === 'refusal') || response?.incomplete_details?.reason === 'content_filter') {
+    return 'I cannot help with that one. Ask me about your wallet, your yields or your quests.'
+  }
+  return 'I lost my words for a moment. Ask me again?'
+}
+
+export function createAsk({
+  apiKey,
+  dailyLimit = DEFAULT_DAILY_LIMIT,
+  fetchImpl = fetch,
+  model = ASK_MODEL,
+  now = () => Date.now(),
+}) {
   const perWallet = new Map()
   let day = ''
   let today = 0
@@ -196,40 +215,47 @@ export function createAsk({ apiKey, client, dailyLimit = DEFAULT_DAILY_LIMIT, no
     today++
   }
 
-  return {
-    enabled: Boolean(anthropic),
-    async answer({ context, messages, wallet }) {
-      if (!anthropic) throw new AskError(503, 'ask-key', 'Ren cannot talk yet: this server has no Claude key.')
-      take(wallet)
+  /** One try again when OpenAI is down for a moment, as the official clients do. */
+  async function post(body) {
+    for (let attempt = 1; ; attempt++) {
       try {
-        const message = await anthropic.beta.messages.create({
-          betas: ['server-side-fallback-2026-07-01'],
-          fallbacks: 'default',
-          max_tokens: 4_000,
-          messages,
-          model: ASK_MODEL,
-          output_config: { effort: 'low' },
-          system: [
-            { cache_control: { type: 'ephemeral' }, text: SYSTEM, type: 'text' },
-            { text: context, type: 'text' },
-          ],
+        const response = await fetchImpl(OPENAI_URL, {
+          body,
+          headers: { authorization: `Bearer ${apiKey}`, 'content-type': 'application/json' },
+          method: 'POST',
+          signal: AbortSignal.timeout(TIMEOUT_MS),
         })
-        return { answer: clip(readAnswer(message), MAX_ANSWER_CHARS), model: message.model }
+        if (response.status >= 500 && attempt < 2) continue
+        return response
       } catch (error) {
-        if (!Anthropic) throw error
-        if (error instanceof Anthropic.AuthenticationError || error instanceof Anthropic.PermissionDeniedError) {
-          console.error(`claude ${error.status}: ${error.message}`)
-          throw new AskError(503, 'ask-key', 'Ren cannot talk yet: the server key for Claude is not working.')
-        }
-        if (error instanceof Anthropic.RateLimitError) {
-          throw new AskError(429, 'ask-busy', 'Ren is busy. Ask again in a minute.')
-        }
-        if (error instanceof Anthropic.APIError) {
-          console.error(`claude ${error.status}: ${error.message}`)
-          throw new AskError(502, 'ask', 'Ren did not answer. Try again shortly.')
-        }
-        throw error
+        if (attempt < 2) continue
+        console.error(`openai: ${error.message}`)
+        throw new AskError(502, 'ask', 'Ren did not answer. Try again shortly.')
       }
+    }
+  }
+
+  return {
+    enabled: Boolean(apiKey),
+    model,
+    async answer({ context, messages, wallet }) {
+      if (!apiKey) throw new AskError(503, 'ask-key', 'Ren cannot talk yet: this server has no OpenAI key.')
+      take(wallet)
+      const response = await post(JSON.stringify(buildRequest({ context, messages, model })))
+      const body = await response.json().catch(() => null)
+      if (!response.ok) {
+        const code = body?.error?.code ?? ''
+        console.error(`openai ${response.status} ${code}: ${body?.error?.message ?? response.statusText}`)
+        if (response.status === 401 || response.status === 403) {
+          throw new AskError(503, 'ask-key', 'Ren cannot talk yet: the server key for OpenAI is not working.')
+        }
+        if (code === 'insufficient_quota') {
+          throw new AskError(503, 'ask-key', 'Ren cannot talk yet: the OpenAI account behind this server has no credit.')
+        }
+        if (response.status === 429) throw new AskError(429, 'ask-busy', 'Ren is busy. Ask again in a minute.')
+        throw new AskError(502, 'ask', 'Ren did not answer. Try again shortly.')
+      }
+      return { answer: clip(readAnswer(body), MAX_ANSWER_CHARS), model: body?.model ?? model }
     },
   }
 }

@@ -208,7 +208,7 @@ function AskRen({ address }: { address: Account['address'] | null }) {
         ) : null}
 
         <Txt tone="dim" variant="small">
-          Answers by Claude, from your wallet and CoinGecko prices. Not financial advice: you sign every move yourself.
+          Answers by OpenAI, from your wallet and CoinGecko prices. Not financial advice: you sign every move yourself.
         </Txt>
       </ScrollView>
 
