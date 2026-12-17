@@ -1,25 +1,39 @@
 # The proxy runs on a free instance that sleeps after 15 idle minutes and takes about a minute to wake.
 # During the hackathon's judging window this keeps it awake, so a judge who opens the app is not kept
 # waiting. After the window the job does nothing and the instance can sleep again.
-# Scheduled workflows only run from the default branch.
+#
+# GitHub starts scheduled workflows late or skips them, so a ping every 5 minutes from cron alone left
+# hours of sleep. Instead each run stays up for almost the 6 hours a job may last and pings from inside.
+# The hourly schedule only starts the next run; the concurrency group makes it wait for the one that is
+# running, so one run follows the other. Scheduled workflows only run from the default branch.
 name: Keep the proxy warm
 
 on:
   schedule:
-    - cron: '*/5 * * * *'
+    - cron: '17 * * * *'
   workflow_dispatch:
 
 permissions: {}
 
+concurrency:
+  group: keep-warm
+  cancel-in-progress: false
+
 jobs:
   ping:
     runs-on: ubuntu-latest
-    timeout-minutes: 3
+    timeout-minutes: 355
     steps:
-      - name: Ping the health route
+      - name: Ping the health route every 4 minutes for 5 hours 45 minutes
         run: |
-          if [ "$(date -u +%Y%m%d)" -gt 20261223 ]; then
-            echo "Past the judging window. Nothing to do."
-            exit 0
-          fi
-          curl -fsS --max-time 100 https://rendi-proxy.onrender.com/health
+          end=$(( $(date +%s) + 345 * 60 ))
+          while [ "$(date +%s)" -lt "$end" ]; do
+            if [ "$(date -u +%Y%m%d)" -gt 20261223 ]; then
+              echo "Past the judging window. Nothing to do."
+              exit 0
+            fi
+            # A failed ping is logged and the loop goes on: the next one may wake the instance.
+            curl -sS --max-time 100 -o /dev/null -w "$(date -u +%H:%M) %{http_code} %{time_total}s\n" \
+              https://rendi-proxy.onrender.com/health || echo "$(date -u +%H:%M) ping failed"
+            sleep 240
+          done
