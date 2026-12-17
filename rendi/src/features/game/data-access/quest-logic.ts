@@ -149,6 +149,27 @@ export function todayQuest(input: QuestInput): Quest | null {
   return canBuy && !boughtToday ? buyQuest(input, false) : null
 }
 
+/**
+ * The screen that does a quest, for a link from outside the app (a widget). Choosing a class and signing in
+ * happen in Ren's box on the World screen.
+ */
+export function questRoute(quest: Quest, plan: Plan | null): '/' | '/earn' | '/forge' | '/radar' | '/ren' | '/review' {
+  switch (quest.id) {
+    case 'ask':
+      return '/ren'
+    case 'buy':
+      return plan?.enabled ? '/review' : '/forge'
+    case 'forge':
+      return '/forge'
+    case 'radar':
+      return '/radar'
+    case 'vault':
+      return '/earn'
+    default:
+      return '/'
+  }
+}
+
 /** The quests that come back every day, each marked done if it was done today. */
 export function dailyQuests(input: QuestInput): Quest[] {
   const today = dateKey(input.now)

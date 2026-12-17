@@ -8,6 +8,7 @@ import {
   nextUnlock,
   type QuestInput,
   questPath,
+  questRoute,
   todayQuest,
 } from '../src/features/game/data-access/quest-logic'
 import type { Fill, Plan } from '../src/features/plan/data-access/plan-logic'
@@ -76,9 +77,14 @@ test('after the free steps the buy comes first, every day, then the vault', () =
 
 test('a paused forge does not leave Ren asking for a buy that cannot happen', () => {
   const paused = { ...PLAN, enabled: false }
-  const quest = todayQuest(input({ events: [on('sign-in'), on('plan-set'), on('token-check'), on('ask')], plan: paused }))
+  const quest = todayQuest(
+    input({ events: [on('sign-in'), on('plan-set'), on('token-check'), on('ask')], plan: paused }),
+  )
   assert.equal(quest?.id, 'vault')
-  assert.equal(dailyQuests(input({ plan: paused })).some((item) => item.id === 'buy'), false)
+  assert.equal(
+    dailyQuests(input({ plan: paused })).some((item) => item.id === 'buy'),
+    false,
+  )
 })
 
 test('daily quests reset each day', () => {
@@ -112,4 +118,21 @@ test('the next region and the XP it still takes', () => {
   assert.deepEqual(nextUnlock(1, 40), { name: 'Sol Highlands', xpToGo: 60 })
   assert.deepEqual(nextUnlock(2, 120), { name: 'Ember Peaks', xpToGo: 480 })
   assert.equal(nextUnlock(9, 5000), null)
+})
+
+test('a widget tap on a quest opens the screen that does it', () => {
+  const routes = Object.fromEntries(questPath(input()).map((quest) => [quest.id, questRoute(quest, PLAN)]))
+  assert.deepEqual(routes, {
+    ask: '/ren',
+    buy: '/review',
+    class: '/',
+    forge: '/forge',
+    radar: '/radar',
+    vault: '/earn',
+    verify: '/',
+  })
+  // With the forge out, the buy quest leads to the forge to relight it.
+  const buy = questPath(input()).find((quest) => quest.id === 'buy')!
+  assert.equal(questRoute(buy, { ...PLAN, enabled: false }), '/forge')
+  assert.equal(questRoute(buy, null), '/forge')
 })

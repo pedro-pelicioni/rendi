@@ -22,13 +22,7 @@ import { useWalletSync } from '@/features/briefing/data-access/use-wallet-sync'
 import { useAppCluster } from '@/features/cluster/data-access/cluster-provider'
 import { CHEST_RANGE, xpForLevel } from '@/features/game/data-access/game-logic'
 import { logEvent, useGame, useGameEvents } from '@/features/game/data-access/game-store'
-import {
-  chestState,
-  type Quest,
-  type QuestInput,
-  questPath,
-  todayQuest,
-} from '@/features/game/data-access/quest-logic'
+import { chestState, type Quest, type QuestInput, questPath, todayQuest } from '@/features/game/data-access/quest-logic'
 import type { RenMood } from '@/features/game/data-access/ren'
 import { useRen } from '@/features/game/data-access/use-ren'
 import { Hud } from '@/features/game/ui/hud'
@@ -39,7 +33,13 @@ import { retakeProfile, useInvestor } from '@/features/investor/data-access/inve
 import { useYields } from '@/features/investor/data-access/use-yields'
 import { vaultState } from '@/features/investor/data-access/vault'
 import { formatApy, RiskTag } from '@/features/investor/ui/risk-tag'
-import { type Region, type RegionId, REGIONS, regionStatus, type RegionStatus } from '@/features/map/data-access/map-logic'
+import {
+  type Region,
+  type RegionId,
+  REGIONS,
+  regionStatus,
+  type RegionStatus,
+} from '@/features/map/data-access/map-logic'
 import { computeStreak, dateKey } from '@/features/plan/data-access/plan-logic'
 import { useFills, usePlan } from '@/features/plan/data-access/plan-store'
 import { formatSignedUsd, formatUsd } from '@/features/shared/data-access/format'
@@ -271,9 +271,7 @@ function RenDialog({
         label={waiting ? 'Waiting for your wallet…' : quest.action}
         onPress={() => act(quest)}
       />
-      {quest.id === 'verify' && signIn.isError ? (
-        <Notice text={formatError(signIn.error)} title="Not signed" />
-      ) : null}
+      {quest.id === 'verify' && signIn.isError ? <Notice text={formatError(signIn.error)} title="Not signed" /> : null}
     </Dialog>
   )
 }
@@ -351,7 +349,17 @@ function WorldMap({
   )
 }
 
-function Fog({ height, region, status, width }: { height: number; region: Region; status: RegionStatus; width: number }) {
+function Fog({
+  height,
+  region,
+  status,
+  width,
+}: {
+  height: number
+  region: Region
+  status: RegionStatus
+  width: number
+}) {
   if (!status.locked) return null
   const size = width * 0.36
   return (
@@ -387,8 +395,7 @@ function Pin({
   status: RegionStatus
   width: number
 }) {
-  const edge =
-    selected || quest ? color.accent : status.locked ? color.dim : status.playable ? color.text : color.muted
+  const edge = selected || quest ? color.accent : status.locked ? color.dim : status.playable ? color.text : color.muted
   const label = 124
   return (
     <Pressable

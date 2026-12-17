@@ -32,6 +32,15 @@ export const font = {
   regular: 'Geist_400Regular',
 } as const
 
+/**
+ * The pixel face joins "fi" and "fl" into one glyph that reads as another letter ("first" shows as "Arst"), and
+ * the join cannot be turned off from React Native. Every text in that face goes through `unjoined`, which slips
+ * an invisible break between the two letters.
+ */
+export function unjoined(text: string) {
+  return text.replace(/f(?=[il])/g, 'f\u200C')
+}
+
 /** Square corners everywhere: the app is drawn like a game window. Pills stay round only for avatars. */
 export const radius = { card: 0, control: 0, pill: 999 } as const
 

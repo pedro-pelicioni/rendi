@@ -24,6 +24,7 @@ export function useWalletSync(address: string, isSeeker: boolean) {
       asOf: numbers.asOf,
       change24hPct: numbers.change24hPct,
       change24hUsd: numbers.change24hUsd,
+      idleUsd: numbers.idleStableUsd,
       isSeeker,
       totalUsd: numbers.totalUsd,
     })

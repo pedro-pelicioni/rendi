@@ -30,7 +30,7 @@ import type { Level } from '@/features/review/data-access/verdict'
 import { COINGECKO_ATTRIBUTION_URL } from '@/features/shared/data-access/config'
 import { formatSignedPct } from '@/features/shared/data-access/format'
 import { PixelButton } from '@/features/shared/ui/pixel'
-import { color, EDGE, font, radius } from '@/features/shared/ui/theme'
+import { color, EDGE, font, radius, unjoined } from '@/features/shared/ui/theme'
 
 export type Tone = 'accent' | 'dim' | 'down' | 'muted' | 'soft' | 'text' | 'up' | 'warn'
 
@@ -114,9 +114,15 @@ export function ScreenTitle({ right, title }: { right?: ReactNode; title: string
     <View style={styles.screenTitle}>
       <Text
         accessibilityRole="header"
-        style={{ color: color.text, flex: 1, fontFamily: font.pixel, fontSize: 28, lineHeight: 34 }}
+        style={{
+          color: color.text,
+          flex: 1,
+          fontFamily: font.pixel,
+          fontSize: 28,
+          lineHeight: 34,
+        }}
       >
-        {title}
+        {unjoined(title)}
       </Text>
       {right}
     </View>
@@ -227,7 +233,7 @@ export function GhostButton({
       style={({ pressed }) => [styles.button, styles.buttonGhost, pressed && styles.pressed]}
     >
       {icon ? <Ionicons color={ink} name={icon} size={17} /> : null}
-      <Text style={[styles.buttonLabel, { color: ink, fontFamily: font.pixel, fontSize: 17 }]}>{label}</Text>
+      <Text style={[styles.buttonLabel, { color: ink, fontFamily: font.pixel, fontSize: 17 }]}>{unjoined(label)}</Text>
       {hint ? <Text style={[styles.buttonHint, { color: disabled ? color.dim : color.accent }]}>{hint}</Text> : null}
     </Pressable>
   )
@@ -329,6 +335,13 @@ export function XpBar({ floor, level, next, xp }: { floor: number; level: number
  * Game text: Ren, ranks, stats, class names. Words only: its 5 reads as an S, so numbers (levels, XP, prices,
  * rates) stay in the plain faces.
  */
+/** Plain strings in the pixel face, with the "fi" join broken (see `unjoined`). */
+function unjoinText(children: ReactNode): ReactNode {
+  if (typeof children === 'string') return unjoined(children)
+  if (Array.isArray(children)) return children.map((child) => (typeof child === 'string' ? unjoined(child) : child))
+  return children
+}
+
 export function PixelText({
   children,
   numberOfLines,
@@ -339,9 +352,17 @@ export function PixelText({
   return (
     <Text
       numberOfLines={numberOfLines}
-      style={[{ color: TONE[tone], fontFamily: font.pixel, fontSize: size, lineHeight: Math.round(size * 1.3) }, style]}
+      style={[
+        {
+          color: TONE[tone],
+          fontFamily: font.pixel,
+          fontSize: size,
+          lineHeight: Math.round(size * 1.3),
+        },
+        style,
+      ]}
     >
-      {children}
+      {unjoinText(children)}
     </Text>
   )
 }

@@ -116,12 +116,7 @@ export function QuestsFeature() {
             <QuestRow current onPress={() => go(next)} quest={next} />
           ) : null}
           {daily.map((quest) => (
-            <QuestRow
-              current={next?.id === quest.id}
-              key={quest.id}
-              onPress={() => go(quest)}
-              quest={quest}
-            />
+            <QuestRow current={next?.id === quest.id} key={quest.id} onPress={() => go(quest)} quest={quest} />
           ))}
         </Section>
 
@@ -279,7 +274,9 @@ function QuestRow({ current, onPress, quest }: { current: boolean; onPress?: () 
         {quest.title}
       </Txt>
       <Figure size="sm" tone={quest.done ? 'muted' : 'accent'}>{`+${quest.xp}`}</Figure>
-      {onPress && !quest.done ? <Ionicons color={current ? color.accent : color.dim} name="chevron-forward" size={16} /> : null}
+      {onPress && !quest.done ? (
+        <Ionicons color={current ? color.accent : color.dim} name="chevron-forward" size={16} />
+      ) : null}
     </Pressable>
   )
 }

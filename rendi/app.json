@@ -54,12 +54,16 @@
       [
         "react-native-android-widget",
         {
-          "fonts": ["./node_modules/@expo-google-fonts/pixelify-sans/600SemiBold/PixelifySans_600SemiBold.ttf"],
+          "fonts": [
+            "./node_modules/@expo-google-fonts/pixelify-sans/600SemiBold/PixelifySans_600SemiBold.ttf",
+            "./node_modules/@expo-google-fonts/geist/500Medium/Geist_500Medium.ttf",
+            "./node_modules/@expo-google-fonts/geist-mono/500Medium/GeistMono_500Medium.ttf"
+          ],
           "widgets": [
             {
               "name": "RenWidget",
               "label": "Ren",
-              "description": "Ren, your level and what today needs.",
+              "description": "Ren, your level, your streak and today’s quest. Open the daily chest from here.",
               "minWidth": "110dp",
               "minHeight": "110dp",
               "targetCellWidth": 2,
@@ -72,14 +76,14 @@
             },
             {
               "name": "HoardWidget",
-              "label": "Ren and your wallet",
-              "description": "Your wallet's value, today's change and Ren.",
+              "label": "Ren and your hoard",
+              "description": "Today’s quest, the daily chest, your level and your wallet. Make it taller for the daily list.",
               "minWidth": "250dp",
               "minHeight": "110dp",
               "targetCellWidth": 4,
               "targetCellHeight": 2,
               "maxResizeWidth": "520dp",
-              "maxResizeHeight": "240dp",
+              "maxResizeHeight": "360dp",
               "resizeMode": "horizontal|vertical",
               "previewImage": "./assets/game/widget-hoard-preview.png",
               "updatePeriodMillis": 1800000

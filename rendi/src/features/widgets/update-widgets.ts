@@ -2,7 +2,7 @@ import { Platform } from 'react-native'
 import { getWidgetInfo, requestPinWidget, requestWidgetUpdate } from 'react-native-android-widget'
 
 import { readWidgetData } from '@/features/widgets/widget-data'
-import { renderWidget, WIDGET_NAMES } from '@/features/widgets/widgets'
+import { renderWidget, WIDGET_NAMES, type WidgetName } from '@/features/widgets/widgets'
 
 /** Redraws every Rendi widget on the home screen. Does nothing when none is placed. */
 export async function updateWidgets() {
@@ -33,10 +33,10 @@ export async function hasWidgets() {
  * Opens the launcher's own "Add to home screen" prompt. Resolves to false when the launcher cannot pin
  * widgets; then the user adds it from the widget picker.
  */
-export async function pinRenWidget() {
+export async function pinWidget(widgetName: WidgetName) {
   if (Platform.OS !== 'android') return false
   try {
-    return await requestPinWidget({ widgetName: 'RenWidget' })
+    return await requestPinWidget({ widgetName })
   } catch {
     return false
   }

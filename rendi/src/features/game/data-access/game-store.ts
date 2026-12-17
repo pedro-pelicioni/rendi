@@ -30,14 +30,18 @@ export function showGain(label: string, xp: number) {
   $gain.set({ at: Date.now(), label, xp })
 }
 
-/** Records something that happened. Returns false when it does not count (already logged, or over today's cap). */
-export function logEvent(kind: GameEventKind, now: Date = new Date()) {
+/**
+ * Records something that happened. Returns false when it does not count (already logged, or over today's cap).
+ * `quiet` skips the sound and the "+XP" toast, for a tap on a home screen widget with the app closed.
+ */
+export function logEvent(kind: GameEventKind, now: Date = new Date(), { quiet = false }: { quiet?: boolean } = {}) {
   const day = dateKey(now)
   const events = $events.get()
   if (!canLog(events, kind, day)) return false
   const next = [...events, { day, kind }].slice(-MAX_EVENTS)
   writeJson(KEY, next)
   $events.set(next)
+  if (quiet) return true
   // XP earned rings a coin; the shield has its own sound in the battle, the chest its own fanfare.
   if (kind === 'chest') play('victory')
   else if (kind !== 'shield') play('coin')

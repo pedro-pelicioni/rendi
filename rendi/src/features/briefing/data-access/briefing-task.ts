@@ -26,6 +26,7 @@ export async function refreshScheduledBriefing() {
       asOf: briefing.asOf,
       change24hPct: briefing.change24hPct,
       change24hUsd: briefing.change24hUsd,
+      idleUsd: briefing.idleStableUsd,
       isSeeker: Boolean(readWidgetData().wallet?.isSeeker),
       totalUsd: briefing.totalUsd,
     })

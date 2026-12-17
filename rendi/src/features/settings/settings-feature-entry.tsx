@@ -8,8 +8,7 @@ import { retakeProfile, useInvestor } from '@/features/investor/data-access/inve
 import { ClassEmblem } from '@/features/investor/ui/emblem'
 import { useToast } from 'heroui-native/toast'
 import type { ComponentProps } from 'react'
-import { useState } from 'react'
-import { Platform, Pressable, Switch, View } from 'react-native'
+import { Pressable, Switch, View } from 'react-native'
 
 import { buildNotificationContent } from '@/features/briefing/data-access/briefing-notification'
 import { requestNotifications, sendBriefingNow } from '@/features/briefing/data-access/notifications'
@@ -24,8 +23,9 @@ import { Attribution, Divider, Figure, GhostButton, Notice, Panel, Screen, Tag, 
 import { color } from '@/features/shared/ui/theme'
 import { useSignedInAt } from '@/features/wallet/data-access/sign-in-store'
 import { useSkrName } from '@/features/wallet/data-access/use-skr-name'
-import { pinRenWidget, updateWidgets } from '@/features/widgets/update-widgets'
+import { updateWidgets } from '@/features/widgets/update-widgets'
 import { clearWalletForWidget } from '@/features/widgets/widget-data'
+import { WidgetShowcase } from '@/features/widgets/widget-showcase'
 import { useHasSeekerGenesisToken } from '@/features/wallet/data-access/use-has-seeker-genesis-token'
 import { WalletUiConnectButton } from '@/features/wallet/ui/wallet-ui-connect-button'
 import { ellipsify } from '@/features/wallet/util/ellipsify'
@@ -56,7 +56,8 @@ export function SettingsFeatureEntry() {
   return (
     <Screen>
       <RenSheet game={game} ren={ren} />
-      <WidgetButton />
+      <GhostButton icon="game-controller-outline" label="How to play" onPress={() => router.navigate('/how-to-play')} />
+      <WidgetShowcase />
 
       {wallet.account ? (
         <WalletPanel account={wallet.account} disconnect={wallet.disconnect} level={game.level} />
@@ -259,25 +260,5 @@ function SoundPanel() {
         />
       </View>
     </Panel>
-  )
-}
-
-/** Ren on the phone's home screen: Android asks the launcher to place the widget. */
-function WidgetButton() {
-  const [help, setHelp] = useState(false)
-  if (Platform.OS !== 'android') return null
-  return (
-    <View style={{ gap: 8 }}>
-      <GhostButton
-        icon="apps-outline"
-        label="Put Ren on your home screen"
-        onPress={() => void pinRenWidget().then((asked) => setHelp(!asked))}
-      />
-      {help ? (
-        <Txt tone="muted" variant="small">
-          Your launcher did not open the prompt. Long-press an empty spot on the home screen, tap Widgets, and find Rendi.
-        </Txt>
-      ) : null}
-    </View>
   )
 }

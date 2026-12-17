@@ -8,7 +8,7 @@ import { useEffect, useState } from 'react'
 import { Pressable, type StyleProp, Text, type TextStyle, View, type ViewStyle } from 'react-native'
 import { useReducedMotion } from 'react-native-reanimated'
 
-import { color, font } from '@/features/shared/ui/theme'
+import { color, font, unjoined } from '@/features/shared/ui/theme'
 import { play } from '@/features/shared/data-access/sound'
 
 const EDGE = 3
@@ -77,7 +77,7 @@ export function NamePlate({
         paddingVertical: 1,
       }}
     >
-      <Text style={{ color: color.bg, fontFamily: font.pixel, fontSize: 14, lineHeight: 18 }}>{label}</Text>
+      <Text style={{ color: color.bg, fontFamily: font.pixel, fontSize: 14, lineHeight: 18 }}>{unjoined(label)}</Text>
     </View>
   )
 }
@@ -140,8 +140,15 @@ export function PixelButton({
               transform: pressed ? [{ translateX: depth }, { translateY: depth }] : [],
             }}
           >
-            <Text style={{ color: ink, fontFamily: font.pixel, fontSize: size === 'sm' ? 16 : 19, lineHeight: 24 }}>
-              {label}
+            <Text
+              style={{
+                color: ink,
+                fontFamily: font.pixel,
+                fontSize: size === 'sm' ? 16 : 19,
+                lineHeight: 24,
+              }}
+            >
+              {unjoined(label)}
             </Text>
             {hint ? (
               <Text style={{ color: ink, fontFamily: font.mono, fontSize: 12, opacity: 0.75 }}>{hint}</Text>

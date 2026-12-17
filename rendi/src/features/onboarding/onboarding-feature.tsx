@@ -1,21 +1,12 @@
 import Ionicons from '@expo/vector-icons/Ionicons'
 import { useMobileWallet } from '@wallet-ui/react-native-kit'
 import * as Haptics from 'expo-haptics'
-import { type ReactNode, useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { ActivityIndicator, BackHandler, Pressable, ScrollView, StyleSheet, View } from 'react-native'
-import Animated, {
-  FadeIn,
-  FadeInDown,
-  useAnimatedStyle,
-  useSharedValue,
-  withDelay,
-  withTiming,
-  ZoomIn,
-} from 'react-native-reanimated'
+import Animated, { FadeIn, FadeInDown, ZoomIn } from 'react-native-reanimated'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
 import { logEvent } from '@/features/game/data-access/game-store'
-import type { RenMood } from '@/features/game/data-access/ren'
 import { RenSprite } from '@/features/game/ui/ren'
 import {
   type Answers,
@@ -28,15 +19,15 @@ import { $investor, finishOnboarding, saveInvestor } from '@/features/investor/d
 import { useYields } from '@/features/investor/data-access/use-yields'
 import { ClassEmblem } from '@/features/investor/ui/emblem'
 import { formatApy, RiskTag } from '@/features/investor/ui/risk-tag'
-import { TokenVerdict } from '@/features/plan/ui/token-verdict'
+import { TourCard, TOUR_CARDS } from '@/features/onboarding/tour'
 import { Figure, GhostButton, PixelMeter, PixelText, PrimaryButton, Txt } from '@/features/shared/ui/kit'
 import { color, radius } from '@/features/shared/ui/theme'
 
 /**
- * The first open: a welcome, a three-card tour, four questions for the investor profile, and the result with the
- * best yield for that profile. Shown once, over the app, until the person enters it.
+ * The first open: a welcome, a three-card tour of how the game plays, four questions for the class, and the
+ * result with the best yield for that class. Shown once, over the app, until the person enters it.
  */
-const TOUR = 3
+const TOUR = TOUR_CARDS.length
 const FIRST_QUESTION = 1 + TOUR
 const RESULT = FIRST_QUESTION + QUESTIONS.length
 
@@ -122,7 +113,7 @@ export function OnboardingFeature() {
       {/* A new key on each step replays the entrance, so every card slides in. */}
       <Animated.View entering={FadeInDown.duration(360)} key={step} style={{ flex: 1 }}>
         {step === 0 ? <Welcome onStart={() => setStep(1)} /> : null}
-        {inTour ? <TourCard index={step - 1} onNext={() => setStep(step + 1)} /> : null}
+        {inTour ? <TourCard index={step - 1} last="Find my class" onNext={() => setStep(step + 1)} /> : null}
         {question !== null ? (
           <QuestionCard
             chosen={answers[QUESTIONS[question].id]}
@@ -147,10 +138,10 @@ function Welcome({ onStart }: { onStart: () => void }) {
           Rendi
         </PixelText>
         <Txt style={styles.centerText} variant="display">
-          Grow a little every day.
+          Raise a dragon with good money habits.
         </Txt>
         <Txt style={styles.centerText} tone="muted">
-          One small buy a day, checked before you sign. Ren, your dragon, grows with the habit.
+          Ren guards your Solana wallet. One small quest a day, a chest to open, and Ren grows as you show up.
         </Txt>
       </View>
       <View style={{ gap: 12 }}>
@@ -159,127 +150,6 @@ function Welcome({ onStart }: { onStart: () => void }) {
           Rendi never holds your keys or your funds.
         </Txt>
       </View>
-    </View>
-  )
-}
-
-const CARDS: { body: string; mood: RenMood; title: string; visual: () => ReactNode }[] = [
-  {
-    body: 'Pick a token and a small amount. Each morning Rendi prepares the buy, and you approve it in your wallet.',
-    mood: 'lit',
-    title: 'One small buy a day',
-    visual: () => <WeekStrip />,
-  },
-  {
-    body: 'Every buy is simulated first. Fake tokens, thin markets and bad prices are refused before you sign.',
-    mood: 'guard',
-    title: 'Checked before you sign',
-    visual: () => (
-      <TokenVerdict
-        check={{
-          headline: {
-            label: 'Fake USDC',
-            text: 'This token copies the name of USDC. It is almost certainly a scam.',
-            tone: 'danger',
-          },
-          verdict: 'block',
-        }}
-      />
-    ),
-  },
-  {
-    body: 'Dollars sitting still can earn. Rendi ranks lending and staking on Solana for your profile, with the risk in plain words.',
-    mood: 'happy',
-    title: 'Idle dollars can earn',
-    visual: () => <RateRows />,
-  },
-]
-
-function TourCard({ index, onNext }: { index: number; onNext: () => void }) {
-  const card = CARDS[index]
-  return (
-    <View style={styles.page}>
-      <View style={[styles.center, styles.middle, { gap: 22 }]}>
-        <RenSprite mood={card.mood} size={150} />
-        <View style={{ alignSelf: 'stretch' }}>{card.visual()}</View>
-        <View style={{ gap: 8 }}>
-          <Txt style={styles.centerText} variant="display">
-            {card.title}
-          </Txt>
-          <Txt style={styles.centerText} tone="muted">
-            {card.body}
-          </Txt>
-        </View>
-      </View>
-      <View style={{ gap: 18 }}>
-        <View style={styles.dots}>
-          {CARDS.map((item, dot) => (
-            <View
-              key={item.title}
-              style={[styles.dot, dot === index && { backgroundColor: color.accent, width: 22 }]}
-            />
-          ))}
-        </View>
-        <PrimaryButton label={index === CARDS.length - 1 ? 'Find my profile' : 'Continue'} onPress={onNext} />
-      </View>
-    </View>
-  )
-}
-
-const DAYS = ['M', 'T', 'W', 'T', 'F', 'S', 'S']
-
-/** Seven days lighting up one after another: the habit, in one look. */
-function WeekStrip() {
-  return (
-    <View style={{ flexDirection: 'row', gap: 6, justifyContent: 'center' }}>
-      {DAYS.map((day, index) => (
-        <DayBlock day={day} index={index} key={index} />
-      ))}
-    </View>
-  )
-}
-
-function DayBlock({ day, index }: { day: string; index: number }) {
-  const lit = useSharedValue(0)
-  useEffect(() => {
-    lit.value = withDelay(250 + index * 140, withTiming(1, { duration: 220 }))
-  }, [index, lit])
-  const fill = useAnimatedStyle(() => ({ opacity: lit.value, transform: [{ scale: 0.6 + lit.value * 0.4 }] }))
-  return (
-    <View style={{ alignItems: 'center', gap: 6 }}>
-      <View style={styles.dayBox}>
-        <Animated.View style={[styles.dayFill, fill]} />
-      </View>
-      <PixelText size={12} tone="muted">
-        {day}
-      </PixelText>
-    </View>
-  )
-}
-
-/** Typical rates on Solana's largest markets, checked on 16 December 2026. */
-function RateRows() {
-  const rows = [
-    { apy: '3–4%', name: 'Dollar lending', risk: 'low' as const },
-    { apy: '5–6%', name: 'SOL staking', risk: 'medium' as const },
-    { apy: '8%+', name: 'Curated vaults', risk: 'high' as const },
-  ]
-  return (
-    <View style={styles.rateBox}>
-      {rows.map((row) => (
-        <View key={row.name} style={styles.rateRow}>
-          <Txt style={{ flex: 1 }} variant="heading">
-            {row.name}
-          </Txt>
-          <RiskTag risk={row.risk} />
-          <Figure style={{ minWidth: 56, textAlign: 'right' }} tone="accent">
-            {row.apy}
-          </Figure>
-        </View>
-      ))}
-      <Txt tone="dim" variant="small">
-        Typical yearly rates in December 2026. They change every day.
-      </Txt>
     </View>
   )
 }
@@ -457,17 +327,6 @@ const styles = StyleSheet.create({
   center: { alignItems: 'center', gap: 14 },
   middle: { flex: 1, justifyContent: 'center' },
   centerText: { textAlign: 'center' },
-  dayBox: {
-    backgroundColor: color.surfaceHigh,
-    borderColor: color.line,
-    borderWidth: 1,
-    height: 34,
-    padding: 3,
-    width: 34,
-  },
-  dayFill: { backgroundColor: color.accent, flex: 1 },
-  dot: { backgroundColor: color.line, height: 8, width: 8 },
-  dots: { flexDirection: 'row', gap: 6, justifyContent: 'center' },
   option: {
     alignItems: 'center',
     backgroundColor: color.surface,
@@ -498,15 +357,6 @@ const styles = StyleSheet.create({
   },
   radioDot: { backgroundColor: color.accent, height: 10, width: 10 },
   radioOn: { borderColor: color.accent },
-  rateBox: {
-    backgroundColor: color.surface,
-    borderColor: color.line,
-    borderRadius: radius.card,
-    borderWidth: 1,
-    gap: 12,
-    padding: 16,
-  },
-  rateRow: { alignItems: 'center', flexDirection: 'row', gap: 10 },
   root: { backgroundColor: color.bg, zIndex: 10 },
   top: { alignItems: 'center', flexDirection: 'row', gap: 12, height: 56, paddingHorizontal: 12 },
   topButton: { alignItems: 'center', justifyContent: 'center', minHeight: 44, minWidth: 44 },
